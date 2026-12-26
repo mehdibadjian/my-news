@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Signal Engine</string>
+    <string name="shortcut_delta_sync_short">Delta Sync</string>
+    <string name="shortcut_delta_sync_long">Run 24h Delta Sync</string>
+    <string name="shortcut_ask_digest_short">Ask Digest</string>
+    <string name="shortcut_ask_digest_long">Ask Local AI Digest</string>
+</resources>

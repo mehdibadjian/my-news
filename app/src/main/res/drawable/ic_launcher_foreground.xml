@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer radar ring -->
+    <path
+        android:pathData="M54,23 A31,31 0 1,0 54,85 A31,31 0 1,0 54,23 Z"
+        android:strokeWidth="2.4"
+        android:strokeColor="#1E3A5F"
+        android:fillColor="@android:color/transparent" />
+    <!-- Inner radar arc -->
+    <path
+        android:pathData="M34,39 A25,25 0 0,1 74,39"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeColor="#38BDF8"
+        android:fillColor="@android:color/transparent" />
+    <!-- Signal pulse wave -->
+    <path
+        android:pathData="M26,56 L38,56 L44,41 L52,70 L60,36 L67,60 L72,56 L82,56"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeColor="#10B981"
+        android:fillColor="@android:color/transparent" />
+    <!-- Center core node -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M60,36m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0" />
+</vector>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <receiver
+            android:name=".SignalDigestWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_digest_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/signal_digest_widget_info" />
+        </receiver>
+
+        <service
+            android:name=".SyncQuickSettingsTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_sync_pulse"
+            android:label="@string/tile_sync_tech_pulse_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+    </application>
+
+</manifest>

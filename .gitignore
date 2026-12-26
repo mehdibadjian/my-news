@@ -1,0 +1,26 @@
+# Gradle & Android
+.gradle/
+.kotlin/
+build/
+**/build/
+dist/
+local.properties
+*.iml
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+*.hprof
+
+# Keystores & Signing Secrets (NEVER commit)
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+
+# Model binaries
+*.litertlm
+*.task
+*.tflite
+*.bin

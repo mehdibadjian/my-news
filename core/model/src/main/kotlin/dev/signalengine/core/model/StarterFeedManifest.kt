@@ -1,0 +1,210 @@
+package dev.signalengine.core.model
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class FeedManifest(
+    val manifestVersion: String = "1.0",
+    val sources: List<SourceConfig>,
+)
+
+object StarterFeedManifest {
+    private val json = Json {
+        prettyPrint = true
+        encodeDefaults = true
+    }
+
+    val sources: List<SourceConfig> = listOf(
+        // Tier 1: OSS Discovery & Model Releases
+        SourceConfig(
+            id = "oss_projects_dev",
+            name = "OSS Projects Dev",
+            tier = 1,
+            url = "https://ossprojects.dev/feed.xml",
+            connectorType = ConnectorType.RSS,
+            trustWeight = 1.20,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "gh_trending_daily",
+            name = "GitHub Trending (Daily)",
+            tier = 1,
+            url = "https://github.com/trending?since=daily",
+            connectorType = ConnectorType.HTML_ADAPTER,
+            trustWeight = 1.25,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "hf_trending_models",
+            name = "Hugging Face Trending Models",
+            tier = 1,
+            url = "https://huggingface.co/api/models?sort=trendingScore&direction=-1&limit=30",
+            connectorType = ConnectorType.JSON_API,
+            trustWeight = 1.20,
+            enabled = true,
+        ),
+
+        // Tier 2: Engineering Aggregators & Community Velocity
+        SourceConfig(
+            id = "lobsters_rss",
+            name = "Lobsters",
+            tier = 2,
+            url = "https://lobste.rs/rss",
+            connectorType = ConnectorType.RSS,
+            trustWeight = 1.15,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "hn_top_api",
+            name = "Hacker News Top",
+            tier = 2,
+            url = "https://hacker-news.firebaseio.com/v0/topstories.json",
+            connectorType = ConnectorType.FIREBASE_HN,
+            trustWeight = 1.20,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "hn_show_api",
+            name = "Show HN",
+            tier = 2,
+            url = "https://hacker-news.firebaseio.com/v0/showstories.json",
+            connectorType = ConnectorType.FIREBASE_HN,
+            trustWeight = 1.10,
+            enabled = false,
+        ),
+        SourceConfig(
+            id = "reddit_localllama",
+            name = "r/LocalLLaMA",
+            tier = 2,
+            url = "https://www.reddit.com/r/LocalLLaMA/hot.rss",
+            connectorType = ConnectorType.ATOM,
+            trustWeight = 0.95,
+            enabled = false,
+        ),
+        SourceConfig(
+            id = "reddit_rust",
+            name = "r/rust",
+            tier = 2,
+            url = "https://www.reddit.com/r/rust/hot.rss",
+            connectorType = ConnectorType.ATOM,
+            trustWeight = 0.95,
+            enabled = false,
+        ),
+
+        // Tier 3: Systems, Deep-Dives & Official Engineering Blogs
+        SourceConfig(
+            id = "lwn_rss",
+            name = "LWN.net",
+            tier = 3,
+            url = "https://lwn.net/headlines/rss",
+            connectorType = ConnectorType.RSS,
+            trustWeight = 1.30,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "changelog_rss",
+            name = "The Changelog",
+            tier = 3,
+            url = "https://changelog.com/feed",
+            connectorType = ConnectorType.RSS,
+            trustWeight = 1.10,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "phoronix_rss",
+            name = "Phoronix",
+            tier = 3,
+            url = "https://www.phoronix.com/rss.php",
+            connectorType = ConnectorType.RSS,
+            trustWeight = 1.05,
+            enabled = false,
+        ),
+        SourceConfig(
+            id = "cloudflare_blog_rss",
+            name = "Cloudflare Engineering Blog",
+            tier = 3,
+            url = "https://blog.cloudflare.com/rss/",
+            connectorType = ConnectorType.RSS,
+            trustWeight = 1.20,
+            enabled = false,
+        ),
+        SourceConfig(
+            id = "simon_willison_rss",
+            name = "Simon Willison's Weblog",
+            tier = 3,
+            url = "https://simonwillison.net/atom/everything/",
+            connectorType = ConnectorType.ATOM,
+            trustWeight = 1.15,
+            enabled = false,
+        ),
+
+        // Tier 4: Research Papers & Benchmarks
+        SourceConfig(
+            id = "hf_daily_papers",
+            name = "Hugging Face Daily Papers",
+            tier = 4,
+            url = "https://huggingface.co/api/daily_papers",
+            connectorType = ConnectorType.JSON_API,
+            trustWeight = 1.15,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "arxiv_cs_ai",
+            name = "arXiv cs.AI",
+            tier = 4,
+            url = "https://rss.arxiv.org/rss/cs.AI",
+            connectorType = ConnectorType.RSS,
+            trustWeight = 1.05,
+            enabled = false,
+        ),
+        SourceConfig(
+            id = "arxiv_cs_se",
+            name = "arXiv cs.SE",
+            tier = 4,
+            url = "https://rss.arxiv.org/rss/cs.SE",
+            connectorType = ConnectorType.RSS,
+            trustWeight = 1.05,
+            enabled = false,
+        ),
+
+        // Tier 5: Security Advisories, CVEs & Supply Chain
+        SourceConfig(
+            id = "cisa_kev",
+            name = "CISA Known Exploited Vulnerabilities",
+            tier = 5,
+            url = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+            connectorType = ConnectorType.JSON_API,
+            trustWeight = 1.40,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "osv_dev_advisories",
+            name = "OSV.dev Vulnerability Feed",
+            tier = 5,
+            url = "https://api.osv.dev/v1/query",
+            connectorType = ConnectorType.JSON_API,
+            trustWeight = 1.25,
+            enabled = false,
+        ),
+        SourceConfig(
+            id = "project_zero_rss",
+            name = "Google Project Zero",
+            tier = 5,
+            url = "https://googleprojectzero.blogspot.com/feeds/posts/default",
+            connectorType = ConnectorType.ATOM,
+            trustWeight = 1.35,
+            enabled = false,
+        ),
+    )
+
+    val manifest: FeedManifest = FeedManifest(
+        manifestVersion = "1.0",
+        sources = sources,
+    )
+
+    fun enabledSources(): List<SourceConfig> = sources.filter { it.enabled }
+
+    fun toJson(): String = json.encodeToString(manifest)
+}

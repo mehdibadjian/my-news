@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_digest_title">Signal Engine</string>
+    <string name="widget_digest_description">Top scored tech signal digest with quick delta sync.</string>
+    <string name="widget_sync_button">Sync</string>
+    <string name="widget_empty_message">No signal digest yet. Tap Sync to fetch top stories.</string>
+    <string name="widget_not_synced">Not synced yet</string>
+    <string name="tile_sync_tech_pulse_label">Sync Tech Pulse</string>
+    <string name="tile_status_ready">Ready</string>
+    <string name="tile_status_syncing">Syncing…</string>
+</resources>

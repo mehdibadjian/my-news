@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutId="shortcut_delta_sync"
+        android:shortcutLongLabel="@string/shortcut_delta_sync_long"
+        android:shortcutShortLabel="@string/shortcut_delta_sync_short">
+        <intent
+            android:action="dev.signalengine.ACTION_SHORTCUT_SYNC"
+            android:targetClass="dev.signalengine.app.MainActivity"
+            android:targetPackage="dev.signalengine.app" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutId="shortcut_ask_digest"
+        android:shortcutLongLabel="@string/shortcut_ask_digest_long"
+        android:shortcutShortLabel="@string/shortcut_ask_digest_short">
+        <intent
+            android:action="dev.signalengine.ACTION_SHORTCUT_RAG"
+            android:targetClass="dev.signalengine.app.MainActivity"
+            android:targetPackage="dev.signalengine.app" />
+    </shortcut>
+</shortcuts>
