@@ -16,6 +16,7 @@ import dev.signalengine.core.model.VelocityMetrics
 import dev.signalengine.core.model.WatchlistEntry
 import dev.signalengine.core.model.WatchlistType
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -63,7 +64,9 @@ class SignalRepository(
     }
 
     fun observeSources(): Flow<List<SourceConfig>> =
-        sourceDao.observeAll().map { list -> list.map { it.toDomain() } }
+        sourceDao.observeAll()
+            .map { list -> list.map { it.toDomain() } }
+            .catch { emit(emptyList()) }
 
     suspend fun getEnabledSources(): List<SourceConfig> =
         sourceDao.getEnabled().map { it.toDomain() }
@@ -106,13 +109,19 @@ class SignalRepository(
         rawItemDao.getSince(cutoffMs).map { it.toDomain() }
 
     fun observeLatestClusters(limit: Int = 100): Flow<List<StoryCluster>> =
-        storyClusterDao.observeLatest(limit).map { list -> list.map { it.toDomain() } }
+        storyClusterDao.observeLatest(limit)
+            .map { list -> list.map { it.toDomain() } }
+            .catch { emit(emptyList()) }
 
     fun observeClustersByCategory(category: TechCategory): Flow<List<StoryCluster>> =
-        storyClusterDao.observeByCategory(category.name).map { list -> list.map { it.toDomain() } }
+        storyClusterDao.observeByCategory(category.name)
+            .map { list -> list.map { it.toDomain() } }
+            .catch { emit(emptyList()) }
 
     fun observeSavedClusters(): Flow<List<StoryCluster>> =
-        storyClusterDao.observeSaved().map { list -> list.map { it.toDomain() } }
+        storyClusterDao.observeSaved()
+            .map { list -> list.map { it.toDomain() } }
+            .catch { emit(emptyList()) }
 
     suspend fun getClustersSince(cutoffMs: Long): List<StoryCluster> =
         storyClusterDao.getSince(cutoffMs).map { it.toDomain() }
@@ -140,21 +149,35 @@ class SignalRepository(
         if (trimmed.isEmpty() || limit <= 0) return emptyList()
 
         val sanitized = Fts5QuerySanitizer.sanitize(trimmed)
-        if (sanitized.isEmpty()) {
+        if (sanitized.isEmpty() || db.activeFtsMode == FtsMode.NONE) {
             return storyClusterDao.searchLike(trimmed, limit).map { it.toDomain() }
         }
 
-        val sql = """
-            SELECT sc.* FROM story_clusters sc
-            INNER JOIN story_clusters_fts fts ON sc.id = fts.cluster_id
-            WHERE story_clusters_fts MATCH ?
-            ORDER BY bm25(story_clusters_fts) ASC, sc.finalScore DESC
-            LIMIT ?
-        """.trimIndent()
-        val supportQuery = SimpleSQLiteQuery(sql, arrayOf<Any>(sanitized, limit))
+        val sql = when (db.activeFtsMode) {
+            FtsMode.FTS5 -> """
+                SELECT sc.* FROM story_clusters sc
+                INNER JOIN story_clusters_fts fts ON sc.id = fts.cluster_id
+                WHERE story_clusters_fts MATCH ?
+                ORDER BY bm25(story_clusters_fts) ASC, sc.finalScore DESC
+                LIMIT ?
+            """.trimIndent()
+            FtsMode.FTS4 -> """
+                SELECT sc.* FROM story_clusters sc
+                INNER JOIN story_clusters_fts fts ON sc.id = fts.cluster_id
+                WHERE story_clusters_fts MATCH ?
+                ORDER BY sc.finalScore DESC, sc.publishedAtEpochMs DESC
+                LIMIT ?
+            """.trimIndent()
+            FtsMode.NONE -> ""
+        }
 
         val ftsResults = try {
-            storyClusterDao.searchByFts5(supportQuery)
+            if (sql.isEmpty()) {
+                emptyList()
+            } else {
+                val supportQuery = SimpleSQLiteQuery(sql, arrayOf<Any>(sanitized, limit))
+                storyClusterDao.searchByFts5(supportQuery)
+            }
         } catch (_: Throwable) {
             storyClusterDao.searchLike(trimmed, limit)
         }

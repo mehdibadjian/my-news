@@ -137,11 +137,13 @@ fun SignalEngineTheme(
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val activity = view.context as? Activity
-            activity?.window?.let { window ->
-                val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !useDarkTheme
-                controller.isAppearanceLightNavigationBars = !useDarkTheme
+            runCatching {
+                val activity = view.context as? Activity
+                activity?.window?.let { window ->
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = !useDarkTheme
+                    controller.isAppearanceLightNavigationBars = !useDarkTheme
+                }
             }
         }
     }

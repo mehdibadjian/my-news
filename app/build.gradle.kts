@@ -63,8 +63,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Keep R8 disabled while on AGP 8.13.2 + Kotlin 2.4.0 (R8 8.13 cannot parse Kotlin 2.4 metadata).
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
