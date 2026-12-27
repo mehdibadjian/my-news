@@ -144,6 +144,21 @@ class AppPreferencesStore(
         }
     }
 
+    val huggingFaceTokenFlow: Flow<String> = safePreferences.map { prefs ->
+        prefs[KEY_HF_TOKEN].orEmpty()
+    }
+
+    suspend fun setHuggingFaceToken(token: String) {
+        val cleaned = token.trim()
+        dataStore.edit { prefs ->
+            if (cleaned.isEmpty()) {
+                prefs.remove(KEY_HF_TOKEN)
+            } else {
+                prefs[KEY_HF_TOKEN] = cleaned
+            }
+        }
+    }
+
     private fun delegateKey(modelId: String): Preferences.Key<String> =
         stringPreferencesKey("model_delegate_$modelId")
 
@@ -154,9 +169,10 @@ class AppPreferencesStore(
         private val KEY_NOISE_BLOCKLIST_JSON = stringPreferencesKey("noise_blocklist_json")
         private val KEY_DARK_THEME_OVERRIDE = booleanPreferencesKey("dark_theme_override")
         private val KEY_LAST_BENCHMARK_JSON = stringPreferencesKey("last_benchmark_json")
+        private val KEY_HF_TOKEN = stringPreferencesKey("hf_access_token")
 
         val DEFAULT_PRIMARY_MODEL_ID: String =
-            DefaultModelCatalog.defaultForRole(ModelRole.PRIMARY_SLM)?.id ?: "gemma3-1b-it-int4"
+            DefaultModelCatalog.defaultForRole(ModelRole.PRIMARY_SLM)?.id ?: "qwen3-0.6b-int4"
 
         val DEFAULT_EMBEDDING_MODEL_ID: String =
             DefaultModelCatalog.defaultForRole(ModelRole.EMBEDDING)?.id ?: "embeddinggemma2-270m"

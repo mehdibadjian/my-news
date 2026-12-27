@@ -24,11 +24,71 @@ class DeviceBenchmarkRunner(
         val metrics: VelocityMetrics,
     )
 
+    data class LiveSanityCheckResult(
+        val modelId: String,
+        val activeDelegate: HardwareDelegate,
+        val rawOutput: String,
+        val latencyMs: Long,
+        val estimatedTokensPerSec: Double,
+        val validJson: Boolean,
+    )
+
+    suspend fun runLiveSanityCheck(
+        modelId: String,
+        modelPath: String?,
+        delegate: HardwareDelegate,
+    ): LiveSanityCheckResult {
+        require(!modelPath.isNullOrBlank()) {
+            "No local .litertlm model downloaded. Download an open model (e.g. Qwen3 0.6B) first."
+        }
+        val sample = syntheticSamples().first()
+        val prompt = SlmPromptContract.buildClusterPrompt(
+            clusterId = sample.clusterId,
+            title = sample.title,
+            sources = sample.sources,
+            metadata = sample.metadata,
+            snippet = sample.snippet,
+        )
+
+        var resolvedDelegate = delegate
+        var rawText = ""
+        val startNs = System.nanoTime()
+
+        lifecycleManager.withSlmStage(modelPath, delegate) { runner ->
+            check(runner.isModelLoaded()) {
+                "LiteRT-LM failed to initialize $modelId (${runner.lastLoadErrorMessage() ?: "check device RAM / delegate"})."
+            }
+            resolvedDelegate = runner.activeDelegate()
+            rawText = runner.generateRawCompletion(
+                systemPrompt = SlmPromptContract.SYSTEM_PROMPT,
+                userPrompt = prompt,
+            ).getOrThrow()
+        }
+
+        val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+        val estTokens = (rawText.length / 4.0).coerceAtLeast(1.0)
+        val tps = estTokens / (elapsedMs / 1000.0)
+        val parsed = StructuredJsonValidator.parseOrNull(rawText, fallbackClusterId = sample.clusterId)
+
+        return LiveSanityCheckResult(
+            modelId = modelId,
+            activeDelegate = resolvedDelegate,
+            rawOutput = rawText.trim(),
+            latencyMs = elapsedMs,
+            estimatedTokensPerSec = tps,
+            validJson = parsed != null,
+        )
+    }
+
     suspend fun runSynthetic10ItemBenchmark(
         modelId: String,
         modelPath: String?,
         delegate: HardwareDelegate,
     ): BenchmarkResult {
+        require(!modelPath.isNullOrBlank()) {
+            "Download a .litertlm model first to benchmark real LiteRT-LM inference."
+        }
+
         val samples = syntheticSamples()
         var totalPromptTokens = 0.0
         var totalOutputTokens = 0.0
@@ -39,9 +99,10 @@ class DeviceBenchmarkRunner(
         val startNs = System.nanoTime()
 
         lifecycleManager.withSlmStage(modelPath, delegate) { runner ->
-            if (runner.isModelLoaded()) {
-                resolvedDelegate = runner.activeDelegate()
+            check(runner.isModelLoaded()) {
+                "LiteRT-LM failed to load $modelId (${runner.lastLoadErrorMessage() ?: "unavailable backend/RAM"})."
             }
+            resolvedDelegate = runner.activeDelegate()
 
             for (sample in samples) {
                 val prompt = SlmPromptContract.buildClusterPrompt(
@@ -53,24 +114,22 @@ class DeviceBenchmarkRunner(
                 )
                 totalPromptTokens += (prompt.length / 4.0).coerceAtLeast(16.0)
 
-                val output = runner.classifyCluster(
-                    clusterId = sample.clusterId,
-                    title = sample.title,
-                    sources = sample.sources,
-                    metadata = sample.metadata,
-                    snippet = sample.snippet,
-                    metrics = sample.metrics,
-                )
+                val rawResult = runner.generateRawCompletion(
+                    systemPrompt = SlmPromptContract.SYSTEM_PROMPT,
+                    userPrompt = prompt,
+                ).getOrElse { "" }
+                totalOutputTokens += (rawResult.length / 4.0).coerceAtLeast(1.0)
 
-                val encoded = json.encodeToString(output)
-                totalOutputTokens += (encoded.length / 4.0).coerceAtLeast(12.0)
-
-                val isValid = TechCategory.entries.any { it.name == output.category } &&
-                    SignalType.entries.any { it.name == output.signalType } &&
-                    output.slmImpactScore in 1..10 &&
-                    output.cleanHeadline.isNotBlank() &&
-                    output.takeaway.isNotBlank()
-                if (isValid) validCount++
+                val parsed = StructuredJsonValidator.parseOrNull(rawResult, fallbackClusterId = sample.clusterId)
+                if (parsed != null &&
+                    TechCategory.entries.any { it.name == parsed.category } &&
+                    SignalType.entries.any { it.name == parsed.signalType } &&
+                    parsed.slmImpactScore in 1..10 &&
+                    parsed.cleanHeadline.isNotBlank() &&
+                    parsed.takeaway.isNotBlank()
+                ) {
+                    validCount++
+                }
 
                 val currentRam = sampleMemoryMb()
                 if (currentRam > peakRamMb) peakRamMb = currentRam
@@ -80,7 +139,6 @@ class DeviceBenchmarkRunner(
         val elapsedNs = (System.nanoTime() - startNs).coerceAtLeast(1_000_000L)
         val elapsedSec = elapsedNs / 1_000_000_000.0
 
-        // Split prefill (~35% of wall time) and decode (~65% of wall time) for telemetry estimation.
         val prefillSec = (elapsedSec * 0.35).coerceAtLeast(0.001)
         val decodeSec = (elapsedSec * 0.65).coerceAtLeast(0.001)
 

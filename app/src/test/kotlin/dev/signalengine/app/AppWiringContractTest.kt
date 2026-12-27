@@ -24,7 +24,7 @@ class AppWiringContractTest {
             listOf(ExportScope.ALL_24H, ExportScope.TOP_10, ExportScope.CATEGORY),
             ExportScope.entries,
         )
-        assertEquals(6, DefaultModelCatalog.models.size)
+        assertEquals(7, DefaultModelCatalog.models.size)
         assertTrue(DefaultModelCatalog.defaultForRole(ModelRole.PRIMARY_SLM) != null)
         assertTrue(DefaultModelCatalog.defaultForRole(ModelRole.EMBEDDING) != null)
         assertTrue(StarterFeedManifest.sources.isNotEmpty())

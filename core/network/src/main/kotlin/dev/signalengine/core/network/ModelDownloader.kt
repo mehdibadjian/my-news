@@ -30,7 +30,11 @@ data class DownloadProgress(
 class ModelDownloader(
     private val client: OkHttpClient = ConditionalHttpClient.defaultOkHttpClient(),
 ) {
-    fun downloadModel(spec: ModelSpec, destinationDir: File): Flow<DownloadProgress> = flow {
+    fun downloadModel(
+        spec: ModelSpec,
+        destinationDir: File,
+        bearerToken: String? = null,
+    ): Flow<DownloadProgress> = flow {
         destinationDir.mkdirs()
         val targetFile = File(destinationDir, spec.fileName)
         val partFile = File(destinationDir, "${spec.fileName}.part")
@@ -59,6 +63,10 @@ class ModelDownloader(
         val requestBuilder = Request.Builder()
             .url(spec.downloadUrl)
             .header("User-Agent", ConditionalHttpClient.USER_AGENT)
+        val cleanToken = bearerToken?.trim()
+        if (!cleanToken.isNullOrEmpty()) {
+            requestBuilder.header("Authorization", "Bearer $cleanToken")
+        }
         if (existingBytes > 0L) {
             requestBuilder.header("Range", "bytes=$existingBytes-")
         }
@@ -84,6 +92,11 @@ class ModelDownloader(
                 }
 
                 if (!response.isSuccessful) {
+                    val friendlyError = when (response.code) {
+                        401, 403 ->
+                            "HTTP ${response.code}: Gated Hugging Face model — accept the license on huggingface.co/${spec.huggingFaceRepo} and enter your HF token above, or pick an OPEN model."
+                        else -> "HTTP ${response.code}: ${response.message}".trim()
+                    }
                     emit(
                         DownloadProgress(
                             modelId = spec.id,
@@ -91,7 +104,7 @@ class ModelDownloader(
                             totalBytes = spec.sizeBytes,
                             fraction = computeFraction(existingBytes, spec.sizeBytes),
                             status = "Failed",
-                            errorMessage = "HTTP ${response.code}: ${response.message}".trim(),
+                            errorMessage = friendlyError,
                         ),
                     )
                     return@flow

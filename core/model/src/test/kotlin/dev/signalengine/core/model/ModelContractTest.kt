@@ -169,16 +169,17 @@ class ModelContractTest {
     }
 
     @Test
-    fun `default model catalog defines all 6 PRD models with valid hf resolve urls`() {
+    fun `default model catalog defines verified litert-community models with valid hf resolve urls`() {
         val models = DefaultModelCatalog.models
-        assertEquals(6, models.size)
+        assertEquals(7, models.size)
         assertEquals(
             setOf(
-                "gemma3-1b-it-int4",
                 "qwen3-0.6b-int4",
+                "qwen3.5-0.8b-int8",
+                "qwen3-1.7b-int4",
                 "qwen2.5-1.5b-int4",
                 "gemma4-e2b-it",
-                "functiongemma-270m",
+                "gemma3-1b-it-int4",
                 "embeddinggemma2-270m",
             ),
             models.map { it.id }.toSet(),
@@ -193,16 +194,23 @@ class ModelContractTest {
 
         val primaryDefault = DefaultModelCatalog.defaultForRole(ModelRole.PRIMARY_SLM)
         assertNotNull(primaryDefault)
-        assertEquals("gemma3-1b-it-int4", primaryDefault?.id)
+        assertEquals("qwen3-0.6b-int4", primaryDefault?.id)
+        assertFalse(primaryDefault?.requiresHfToken == true)
 
         val embeddingDefault = DefaultModelCatalog.defaultForRole(ModelRole.EMBEDDING)
         assertNotNull(embeddingDefault)
         assertEquals("embeddinggemma2-270m", embeddingDefault?.id)
+        assertFalse(embeddingDefault?.requiresHfToken == true)
 
         val gemma4 = DefaultModelCatalog.findById("gemma4-e2b-it")
         assertNotNull(gemma4)
         assertEquals(12, gemma4?.recommendedMinRamGb)
         assertFalse(gemma4?.isDefault == true)
+        assertFalse(gemma4?.requiresHfToken == true)
+
+        val gemma3 = DefaultModelCatalog.findById("gemma3-1b-it-int4")
+        assertNotNull(gemma3)
+        assertTrue(gemma3?.requiresHfToken == true)
     }
 
     @Test

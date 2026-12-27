@@ -27,7 +27,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -42,9 +44,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -103,6 +108,9 @@ fun ModelManagerScreen(
     val activeEmbeddingId by preferencesStore.activeEmbeddingModelIdFlow.collectAsStateWithLifecycle(
         initialValue = AppPreferencesStore.DEFAULT_EMBEDDING_MODEL_ID,
     )
+    val savedHfToken by preferencesStore.huggingFaceTokenFlow.collectAsStateWithLifecycle(
+        initialValue = "",
+    )
     val lastBenchmark by preferencesStore.lastBenchmarkResultFlow.collectAsStateWithLifecycle(
         initialValue = null,
     )
@@ -133,6 +141,11 @@ fun ModelManagerScreen(
     var safTargetSpec by remember { mutableStateOf<ModelSpec?>(null) }
     var isImportingSaf by remember { mutableStateOf(false) }
     var isBenchmarkRunning by remember { mutableStateOf(false) }
+    var isLiveTestRunning by remember { mutableStateOf(false) }
+    var liveTestResult by remember { mutableStateOf<DeviceBenchmarkRunner.LiveSanityCheckResult?>(null) }
+    var liveTestError by remember { mutableStateOf<String?>(null) }
+    var showHfTokenEditor by remember { mutableStateOf(false) }
+    var hfTokenInput by remember(savedHfToken) { mutableStateOf(savedHfToken) }
 
     val safLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -144,10 +157,15 @@ fun ModelManagerScreen(
             val result = modelStorageManager.importFromSafUri(uri, spec.fileName)
             isImportingSaf = false
             result.onSuccess {
+                if (spec.role == ModelRole.EMBEDDING) {
+                    preferencesStore.setActiveEmbeddingModelId(spec.id)
+                } else {
+                    preferencesStore.setActivePrimaryModelId(spec.id)
+                }
                 refreshTick++
                 Toast.makeText(
                     context,
-                    "Imported ${spec.displayName} (${spec.fileName})",
+                    "Imported & activated ${spec.displayName}",
                     Toast.LENGTH_SHORT,
                 ).show()
             }.onFailure { err ->
@@ -164,6 +182,17 @@ fun ModelManagerScreen(
         thermalGovernor.currentSnapshot()
     }
 
+    val activeSpec = DefaultModelCatalog.findById(activePrimaryId)
+        ?: DefaultModelCatalog.defaultForRole(ModelRole.PRIMARY_SLM)
+    val activePath = remember(activeSpec, refreshTick) {
+        activeSpec?.let { modelStorageManager.resolveLocalModelPath(it.id) }
+    }
+    val activeDelegate = delegatesMap[activePrimaryId] ?: HardwareDelegate.AUTO
+    val activeModelDownloaded = activePath != null
+
+    // Ignore stale fallback-era benchmarks (>50k t/s was pure Kotlin heuristic fallback, not real SLM).
+    val realBenchmark = lastBenchmark?.takeIf { it.prefillTokensPerSec < 50_000.0 }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -176,7 +205,7 @@ fun ModelManagerScreen(
                             fontWeight = FontWeight.ExtraBold,
                         )
                         Text(
-                            text = "LiteRT-LM On-Device Models • Hardware Delegates",
+                            text = "Real LiteRT-LM Runtime • Open Hugging Face Models",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
                             ),
@@ -198,20 +227,45 @@ fun ModelManagerScreen(
                 ThermalHealthBanner(snapshot = healthSnapshot)
             }
 
-            item(key = "benchmark_card") {
-                val activeSpec = DefaultModelCatalog.findById(activePrimaryId)
-                    ?: DefaultModelCatalog.defaultForRole(ModelRole.PRIMARY_SLM)
-                val activePath = activeSpec?.let { modelStorageManager.resolveLocalModelPath(it.id) }
-                val activeDelegate = delegatesMap[activePrimaryId] ?: HardwareDelegate.AUTO
+            item(key = "live_llm_test_card") {
+                LiveLlmTestCard(
+                    activeSpec = activeSpec,
+                    activeModelDownloaded = activeModelDownloaded,
+                    activeDelegate = activeDelegate,
+                    isRunning = isLiveTestRunning,
+                    result = liveTestResult,
+                    errorMessage = liveTestError,
+                    onRunTest = {
+                        if (isLiveTestRunning || activeSpec == null || !activeModelDownloaded) return@LiveLlmTestCard
+                        isLiveTestRunning = true
+                        liveTestError = null
+                        scope.launch {
+                            runCatching {
+                                benchmarkRunner.runLiveSanityCheck(
+                                    modelId = activeSpec.id,
+                                    modelPath = activePath,
+                                    delegate = activeDelegate,
+                                )
+                            }.onSuccess { res ->
+                                liveTestResult = res
+                            }.onFailure { err ->
+                                liveTestError = err.message ?: "LiteRT-LM inference failed"
+                            }
+                            isLiveTestRunning = false
+                        }
+                    },
+                )
+            }
 
+            item(key = "benchmark_card") {
                 BenchmarkSectionCard(
                     activeSpec = activeSpec,
-                    activeModelDownloaded = activePath != null,
+                    activeModelDownloaded = activeModelDownloaded,
                     activeDelegate = activeDelegate,
-                    lastBenchmark = lastBenchmark,
+                    lastBenchmark = realBenchmark,
                     isRunning = isBenchmarkRunning,
                     onRunBenchmark = {
-                        if (isBenchmarkRunning || activeSpec == null) return@BenchmarkSectionCard
+                        if (isBenchmarkRunning || activeSpec == null || !activeModelDownloaded) return@BenchmarkSectionCard
                         isBenchmarkRunning = true
                         scope.launch {
                             runCatching {
@@ -224,11 +278,32 @@ fun ModelManagerScreen(
                             }.onFailure { err ->
                                 Toast.makeText(
                                     context,
-                                    "Benchmark failed: ${err.message ?: "error"}",
+                                    err.message ?: "Benchmark failed",
                                     Toast.LENGTH_LONG,
                                 ).show()
                             }
                             isBenchmarkRunning = false
+                        }
+                    },
+                )
+            }
+
+            item(key = "hf_token_card") {
+                HuggingFaceTokenCard(
+                    hasSavedToken = savedHfToken.isNotBlank(),
+                    expanded = showHfTokenEditor,
+                    tokenInput = hfTokenInput,
+                    onToggleExpanded = { showHfTokenEditor = !showHfTokenEditor },
+                    onTokenChange = { hfTokenInput = it },
+                    onSaveToken = {
+                        scope.launch {
+                            preferencesStore.setHuggingFaceToken(hfTokenInput)
+                            showHfTokenEditor = false
+                            Toast.makeText(
+                                context,
+                                if (hfTokenInput.isBlank()) "HF token cleared" else "HF token saved locally",
+                                Toast.LENGTH_SHORT,
+                            ).show()
                         }
                     },
                 )
@@ -243,7 +318,7 @@ fun ModelManagerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Model Catalog (${localModels.size})",
+                        text = "LiteRT-LM Catalog (${localModels.size})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -282,11 +357,22 @@ fun ModelManagerScreen(
                                     modelDownloader.downloadModel(
                                         spec = state.spec,
                                         destinationDir = modelStorageManager.modelsDir,
+                                        bearerToken = savedHfToken.takeIf { it.isNotBlank() },
                                     ).collect { progress ->
                                         activeDownloads[state.spec.id] = progress
                                         if (progress.status == "Completed") {
+                                            if (state.spec.role == ModelRole.EMBEDDING) {
+                                                preferencesStore.setActiveEmbeddingModelId(state.spec.id)
+                                            } else if (!activeModelDownloaded) {
+                                                preferencesStore.setActivePrimaryModelId(state.spec.id)
+                                            }
                                             refreshTick++
                                             downloadJobs.remove(state.spec.id)
+                                            Toast.makeText(
+                                                context,
+                                                "${state.spec.displayName} downloaded & ready",
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
                                         } else if (progress.status == "Failed") {
                                             downloadJobs.remove(state.spec.id)
                                         }
@@ -338,6 +424,190 @@ fun ModelManagerScreen(
             }
 
             item { Spacer(modifier = Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun LiveLlmTestCard(
+    activeSpec: ModelSpec?,
+    activeModelDownloaded: Boolean,
+    activeDelegate: HardwareDelegate,
+    isRunning: Boolean,
+    result: DeviceBenchmarkRunner.LiveSanityCheckResult?,
+    errorMessage: String?,
+    onRunTest: () -> Unit,
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                    )
+                    Column {
+                        Text(
+                            text = "Live LiteRT-LM Verification",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = if (activeModelDownloaded) {
+                                "Ready: ${activeSpec?.displayName} (${activeDelegate.displayName})"
+                            } else {
+                                "Download any OPEN .litertlm model below (e.g. Qwen3 0.6B)"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = onRunTest,
+                    enabled = activeModelDownloaded && !isRunning,
+                ) {
+                    if (isRunning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Running")
+                    } else {
+                        Text("Test LLM")
+                    }
+                }
+            }
+
+            if (errorMessage != null) {
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            if (result != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "${result.modelId} • ${result.activeDelegate.displayName} • ${result.latencyMs}ms (~${String.format(Locale.US, "%.1f", result.estimatedTokensPerSec)} t/s) • JSON ${if (result.validJson) "VALID" else "RAW"}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                        Text(
+                            text = result.rawOutput.take(450),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HuggingFaceTokenCard(
+    hasSavedToken: Boolean,
+    expanded: Boolean,
+    tokenInput: String,
+    onToggleExpanded: () -> Unit,
+    onTokenChange: (String) -> Unit,
+    onSaveToken: () -> Unit,
+) {
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Key,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Column {
+                        Text(
+                            text = "Hugging Face Token (Optional)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = if (hasSavedToken) {
+                                "Saved locally • unlocks gated Gemma 3 1B downloads"
+                            } else {
+                                "Not needed for OPEN models (Qwen3 / Gemma 4 E2B / EmbeddingGemma 2)"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                TextButton(onClick = onToggleExpanded) {
+                    Text(if (expanded) "Hide" else if (hasSavedToken) "Edit" else "Add")
+                }
+            }
+
+            if (expanded) {
+                OutlinedTextField(
+                    value = tokenInput,
+                    onValueChange = onTokenChange,
+                    label = { Text("hf_… read token (stored only on-device)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Button(onClick = onSaveToken) {
+                        Text("Save Token")
+                    }
+                }
+            }
         }
     }
 }
@@ -439,7 +709,7 @@ private fun BenchmarkSectionCard(
                     )
                     Column {
                         Text(
-                            text = "10-Item Synthetic Benchmark",
+                            text = "10-Item On-Device Benchmark",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
@@ -447,7 +717,7 @@ private fun BenchmarkSectionCard(
                             text = if (activeModelDownloaded) {
                                 "${activeSpec?.displayName ?: "SLM"} • ${activeDelegate.displayName}"
                             } else {
-                                "Deterministic Fallback (no SLM file loaded)"
+                                "Requires a downloaded .litertlm model"
                             },
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -457,7 +727,7 @@ private fun BenchmarkSectionCard(
 
                 Button(
                     onClick = onRunBenchmark,
-                    enabled = !isRunning,
+                    enabled = activeModelDownloaded && !isRunning,
                 ) {
                     if (isRunning) {
                         CircularProgressIndicator(
@@ -468,7 +738,7 @@ private fun BenchmarkSectionCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Running")
                     } else {
-                        Text("Run Benchmark")
+                        Text("Benchmark")
                     }
                 }
             }
@@ -557,19 +827,20 @@ private fun ModelCatalogCard(
 ) {
     val spec = state.spec
     val sizeLabel = remember(spec.sizeBytes) { formatByteSize(spec.sizeBytes) }
+    val isLiveActive = state.isActive && state.isDownloaded
 
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (state.isActive) {
+            containerColor = if (isLiveActive) {
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
             } else {
                 MaterialTheme.colorScheme.surfaceContainerLow
             },
         ),
         border = BorderStroke(
-            width = if (state.isActive) 1.5.dp else 1.dp,
-            color = if (state.isActive) {
+            width = if (isLiveActive) 1.5.dp else 1.dp,
+            color = if (isLiveActive) {
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
@@ -611,27 +882,65 @@ private fun ModelCatalogCard(
                     )
                 }
 
-                if (state.isActive) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (isLiveActive) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(13.dp),
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = "ACTIVE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                        }
+                    } else if (state.isDownloaded) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
                             Text(
-                                text = "ACTIVE",
+                                text = "READY",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (spec.requiresHfToken) {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                            },
+                        ) {
+                            Text(
+                                text = if (spec.requiresHfToken) "HF TOKEN" else "OPEN",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (spec.requiresHfToken) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                },
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             )
                         }
                     }
@@ -646,7 +955,6 @@ private fun ModelCatalogCard(
                 )
             }
 
-            // Hardware Delegate selector for SLM / Triage models
             if (spec.role != ModelRole.EMBEDDING) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -668,7 +976,6 @@ private fun ModelCatalogCard(
                 }
             }
 
-            // Download progress if active or failed
             if (downloadProgress != null && (isDownloading || downloadProgress.status == "Failed")) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     LinearProgressIndicator(
@@ -687,7 +994,7 @@ private fun ModelCatalogCard(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            maxLines = 2,
+                            maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
@@ -701,7 +1008,7 @@ private fun ModelCatalogCard(
                 }
             }
 
-            // Actions row
+            // Clean 2-button actions row so labels never clip or wrap
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -743,11 +1050,14 @@ private fun ModelCatalogCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isDownloading) "Pause" else "Download HF",
+                            text = if (isDownloading) "Pause" else "Download",
                             maxLines = 1,
                         )
                     }
-                    OutlinedButton(onClick = onSideLoadClick) {
+                    OutlinedButton(
+                        onClick = onSideLoadClick,
+                        modifier = Modifier.weight(1f),
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.FolderOpen,
                             contentDescription = null,
@@ -755,11 +1065,6 @@ private fun ModelCatalogCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Side-load", maxLines = 1)
-                    }
-                    if (!state.isActive) {
-                        OutlinedButton(onClick = onSetActive) {
-                            Text("Prefer", maxLines = 1)
-                        }
                     }
                 }
             }

@@ -48,11 +48,16 @@ class LiteRtSlmRunner(private val context: Context) {
     @Volatile
     private var currentDelegate: HardwareDelegate = HardwareDelegate.CPU
 
+    @Volatile
+    private var lastLoadError: String? = null
+
     fun isModelLoaded(): Boolean = activeEngine != null
 
     fun loadedModelPath(): String? = currentModelPath
 
     fun activeDelegate(): HardwareDelegate = currentDelegate
+
+    fun lastLoadErrorMessage(): String? = lastLoadError
 
     suspend fun loadModel(
         modelPath: String,
@@ -60,12 +65,13 @@ class LiteRtSlmRunner(private val context: Context) {
     ): Result<HardwareDelegate> = engineMutex.withLock {
         withContext(engineDispatcher) {
             releaseInternal()
+            lastLoadError = null
 
             val modelFile = File(modelPath)
             if (!modelFile.exists() || !modelFile.isFile || modelFile.length() <= 0L) {
-                return@withContext Result.failure(
-                    IllegalArgumentException("Model file not found or empty: $modelPath"),
-                )
+                val msg = "Model file not found or empty: $modelPath"
+                lastLoadError = msg
+                return@withContext Result.failure(IllegalArgumentException(msg))
             }
 
             val cacheDir = File(appContext.cacheDir, "litertlm_cache").apply {
@@ -96,10 +102,12 @@ class LiteRtSlmRunner(private val context: Context) {
                     activeEngine = engine
                     currentModelPath = modelFile.absolutePath
                     currentDelegate = candidate
+                    lastLoadError = null
                     return@withContext Result.success(candidate)
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t
                     lastError = t
+                    lastLoadError = "${candidate.displayName}: ${t.message ?: t.javaClass.simpleName}"
                     runCatching { candidateEngine?.close() }
                 }
             }
@@ -107,6 +115,39 @@ class LiteRtSlmRunner(private val context: Context) {
             Result.failure(
                 lastError ?: IllegalStateException("Failed to initialize LiteRT-LM engine for $modelPath"),
             )
+        }
+    }
+
+    suspend fun generateRawCompletion(
+        systemPrompt: String,
+        userPrompt: String,
+    ): Result<String> = engineMutex.withLock {
+        withContext(engineDispatcher) {
+            val engine = activeEngine ?: return@withContext Result.failure(
+                IllegalStateException("LiteRT-LM engine is not loaded."),
+            )
+            var conversation: Conversation? = null
+            try {
+                conversation = engine.createConversation(
+                    ConversationConfig(
+                        systemInstruction = Contents.of(systemPrompt),
+                        samplerConfig = SamplerConfig(
+                            topK = 10,
+                            topP = 0.95,
+                            temperature = 0.2,
+                        ),
+                    ),
+                )
+                activeConversation = conversation
+                val responseMessage = conversation.sendMessage(userPrompt)
+                Result.success(responseMessage.toString())
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Result.failure(t)
+            } finally {
+                closeConversationOnce(conversation)
+            }
         }
     }
 
