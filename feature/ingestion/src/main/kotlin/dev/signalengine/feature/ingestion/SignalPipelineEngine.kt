@@ -79,17 +79,11 @@ class SignalPipelineEngine(
         repository.upsertSyncRun(initialRun)
 
         try {
-            val scheduleConfig = preferencesStore.scheduleConfigFlow.first()
             val noiseBlocklist = preferencesStore.noiseBlocklistFlow.first()
                 .map { it.trim().lowercase(Locale.ROOT) }
                 .filter { it.isNotEmpty() }
 
-            val primaryModelId = preferencesStore.activePrimaryModelIdFlow.first()
-            val primaryModelPath = modelStorageManager.resolveLocalModelPath(primaryModelId)
-            val primaryDelegate = preferencesStore.modelDelegateFlow(primaryModelId).first()
-
-            val embeddingModelId = preferencesStore.activeEmbeddingModelIdFlow.first()
-            val embeddingModelPath = modelStorageManager.resolveLocalModelPath(embeddingModelId)
+            currentModelId = "fast-rules"
 
             val allSources = repository.getAllSources()
             val sourceTrustById = allSources.associate { it.id to it.trustWeight }
@@ -103,7 +97,7 @@ class SignalPipelineEngine(
                     triggerType = request.triggerType,
                     currentStep = 0,
                     totalSteps = targetSources.size.coerceAtLeast(1),
-                    statusMessage = "Fetching ${targetSources.size} configured sources…",
+                    statusMessage = "Refreshing ${targetSources.size} news sources…",
                     isRunning = true,
                     warningMessage = warningMessage,
                 ),
@@ -139,7 +133,7 @@ class SignalPipelineEngine(
                     triggerType = request.triggerType,
                     currentStep = 0,
                     totalSteps = 1,
-                    statusMessage = "Normalizing 24h window and filtering noise…",
+                    statusMessage = "Filtering noise and deduplicating 24h window…",
                     itemsFetched = freshItems.size,
                     isRunning = true,
                     warningMessage = warningMessage,
@@ -162,7 +156,14 @@ class SignalPipelineEngine(
             }
 
             val candidatePool: List<RawItem> = if (request.triggerType == SyncTriggerType.ONDEMAND_DELTA) {
-                validFreshItems.filter { it.canonicalUrlHash !in existingHashesBeforeInsert }
+                val deltaOnly = validFreshItems.filter { it.canonicalUrlHash !in existingHashesBeforeInsert }
+                // If delta returned nothing because feeds were recently fetched, still re-rank recent items cleanly
+                if (deltaOnly.isNotEmpty()) {
+                    deltaOnly
+                } else {
+                    repository.getRawItemsSince(cutoffMs)
+                        .filter { it.publishedAtEpochMs >= cutoffMs && !matchesNoiseBlocklist(it, noiseBlocklist) }
+                }
             } else {
                 val scopedSet = request.scopedSourceIds.toSet()
                 val storedRecent = repository.getRawItemsSince(cutoffMs)
@@ -204,7 +205,7 @@ class SignalPipelineEngine(
                         triggerType = request.triggerType,
                         currentStep = 1,
                         totalSteps = 1,
-                        statusMessage = "No new signals in the 24h window.",
+                        statusMessage = "Feed is up to date.",
                         itemsFetched = freshItems.size,
                         clustersProcessed = 0,
                         totalClusters = 0,
@@ -215,7 +216,7 @@ class SignalPipelineEngine(
                 return completedRun
             }
 
-            // ── Stage 2: On-Device Semantic Clustering ───────────────────────
+            // ── Stage 2: Fast Zero-RAM Lexical Clustering ────────────────────
             onProgress(
                 PipelineProgress(
                     runId = runId,
@@ -223,7 +224,7 @@ class SignalPipelineEngine(
                     triggerType = request.triggerType,
                     currentStep = 0,
                     totalSteps = candidates.size,
-                    statusMessage = "Generating embeddings for ${candidates.size} items…",
+                    statusMessage = "Clustering ${candidates.size} stories…",
                     itemsFetched = candidates.size,
                     isRunning = true,
                     warningMessage = warningMessage,
@@ -231,14 +232,8 @@ class SignalPipelineEngine(
             )
 
             val clusterGroups = lifecycleManager.withEmbeddingStage { embeddingEngine ->
-                if (!embeddingModelPath.isNullOrBlank() &&
-                    embeddingEngine.loadedEmbeddingModelPath() != embeddingModelPath
-                ) {
-                    embeddingEngine.loadEmbeddingModel(embeddingModelPath)
-                }
-
                 val embeddingsByItemId = HashMap<String, List<Float>>(candidates.size)
-                candidates.forEachIndexed { index, item ->
+                candidates.forEach { item ->
                     currentCoroutineContext().ensureActive()
                     val embeddingInput = buildString {
                         append(item.title)
@@ -250,21 +245,6 @@ class SignalPipelineEngine(
                         }
                     }
                     embeddingsByItemId[item.id] = embeddingEngine.embed(embeddingInput)
-                    if ((index + 1) % 20 == 0 || index == candidates.lastIndex) {
-                        onProgress(
-                            PipelineProgress(
-                                runId = runId,
-                                stage = PipelineStage.CLUSTERING,
-                                triggerType = request.triggerType,
-                                currentStep = index + 1,
-                                totalSteps = candidates.size,
-                                statusMessage = "Embedded ${index + 1}/${candidates.size} items…",
-                                itemsFetched = candidates.size,
-                                isRunning = true,
-                                warningMessage = warningMessage,
-                            ),
-                        )
-                    }
                 }
 
                 SemanticClusterer.clusterItems(
@@ -277,7 +257,7 @@ class SignalPipelineEngine(
 
             currentCoroutineContext().ensureActive()
 
-            // ── Stage 3 & 4: Constrained 1B Classification, Scoring & Synthesis ──
+            // ── Stage 3: Instant Detailed Categorization & Ranking (Zero LLM) ─
             val watchlist = repository.getWatchlist()
             val totalClusters = clusterGroups.size
 
@@ -288,7 +268,7 @@ class SignalPipelineEngine(
                     triggerType = request.triggerType,
                     currentStep = 0,
                     totalSteps = totalClusters,
-                    statusMessage = "Synthesizing $totalClusters story clusters…",
+                    statusMessage = "Categorizing & ranking $totalClusters stories…",
                     itemsFetched = candidates.size,
                     clustersProcessed = 0,
                     totalClusters = totalClusters,
@@ -297,206 +277,104 @@ class SignalPipelineEngine(
                 ),
             )
 
-            var thermalPausedEarly = false
+            for ((index, group) in clusterGroups.withIndex()) {
+                currentCoroutineContext().ensureActive()
 
-            lifecycleManager.withSlmStage(
-                modelPath = primaryModelPath,
-                delegate = primaryDelegate,
-            ) { slmRunner ->
-                currentModelId = if (slmRunner.isModelLoaded()) primaryModelId else "deterministic"
+                val mergedMetrics = mergeVelocityMetrics(group.members)
+                val distinctSources = group.members.distinctBy { it.sourceId }
+                val sourceNames = distinctSources
+                    .map { it.sourceName.ifBlank { it.sourceId } }
+                    .distinct()
+                val sourceCount = distinctSources.size.coerceAtLeast(1)
+                val trustWeights = distinctSources.map { sourceTrustById[it.sourceId] ?: 1.0 }
+                val corroboratingUrls = group.members.map { it.canonicalUrl }.distinct()
 
-                for ((index, group) in clusterGroups.withIndex()) {
-                    currentCoroutineContext().ensureActive()
+                val classified = dev.signalengine.core.aiedge.DeterministicFallbackClassifier.classify(
+                    clusterId = group.id,
+                    title = group.representative.title,
+                    snippet = group.representative.snippet400,
+                    sources = sourceNames,
+                    metrics = mergedMetrics,
+                )
 
-                    if (scheduleConfig.thermalSafeMode && thermalGovernor.currentSnapshot().isThermalThrottled) {
-                        onProgress(
-                            PipelineProgress(
-                                runId = runId,
-                                stage = PipelineStage.THERMAL_PAUSED,
-                                triggerType = request.triggerType,
-                                currentStep = index,
-                                totalSteps = totalClusters,
-                                statusMessage = "Thermal threshold reached; cooling down before resuming…",
-                                itemsFetched = candidates.size,
-                                clustersProcessed = clustersPersisted,
-                                totalClusters = totalClusters,
-                                isRunning = true,
-                                warningMessage = warningMessage ?: "Thermal throttling detected",
-                            ),
-                        )
-
-                        val cooled = thermalGovernor.awaitCoolDownIfNeeded(
-                            thermalSafeMode = true,
-                            maxWaitMs = THERMAL_COOLDOWN_WAIT_MS,
-                        )
-                        if (!cooled) {
-                            flushBatch()
-                            thermalPausedEarly = true
-                            break
-                        }
-                    }
-
-                    val mergedMetrics = mergeVelocityMetrics(group.members)
-                    val distinctSources = group.members.distinctBy { it.sourceId }
-                    val sourceNames = distinctSources
-                        .map { it.sourceName.ifBlank { it.sourceId } }
-                        .distinct()
-                    val sourceCount = distinctSources.size.coerceAtLeast(1)
-                    val trustWeights = distinctSources.map { sourceTrustById[it.sourceId] ?: 1.0 }
-                    val corroboratingUrls = group.members.map { it.canonicalUrl }.distinct()
-
-                    val metadataText = buildMetadataPromptSummary(mergedMetrics, sourceCount)
-                    val slmOutput = slmRunner.classifyCluster(
-                        clusterId = group.id,
-                        title = group.representative.title,
-                        sources = sourceNames,
-                        metadata = metadataText,
-                        snippet = group.representative.snippet400,
-                        metrics = mergedMetrics,
-                    )
-
-                    val category = TechCategory.fromStringOrDefault(slmOutput.category)
-                    if (request.scopedCategory != null && category != request.scopedCategory) {
-                        onProgress(
-                            PipelineProgress(
-                                runId = runId,
-                                stage = PipelineStage.SLM_SYNTHESIS,
-                                triggerType = request.triggerType,
-                                currentStep = index + 1,
-                                totalSteps = totalClusters,
-                                statusMessage = "Classified ${index + 1}/$totalClusters clusters…",
-                                itemsFetched = candidates.size,
-                                clustersProcessed = clustersPersisted + batchClusters.size,
-                                totalClusters = totalClusters,
-                                isRunning = true,
-                                warningMessage = warningMessage,
-                            ),
-                        )
-                        continue
-                    }
-
-                    val signalType = SignalType.fromStringOrDefault(slmOutput.signalType)
-                    val combinedTags = (slmOutput.tags + group.members.flatMap { it.rawTags })
-                        .map { it.trim().lowercase(Locale.ROOT) }
-                        .filter { it.isNotEmpty() }
-                        .distinct()
-                        .take(6)
-
-                    val cleanHeadline = slmOutput.cleanHeadline
-                        .trim()
-                        .ifBlank { group.representative.title }
-                    val takeaway = slmOutput.takeaway
-                        .trim()
-                        .ifBlank { group.representative.snippet400 }
-
-                    val scoreBreakdown = HybridSignalScorer.score(
-                        sourceCount = sourceCount,
-                        sourceTrustWeights = trustWeights,
-                        metrics = mergedMetrics,
-                        slmImpactScore = slmOutput.slmImpactScore,
-                        title = cleanHeadline,
-                        snippet = takeaway,
-                        tags = combinedTags,
-                        watchlist = watchlist,
-                    )
-
-                    val existingSaved = repository.getClusterById(group.id)?.isSaved == true
-
-                    val cluster = StoryCluster(
-                        id = group.id,
-                        digestDate = digestDate,
-                        primaryCategory = category,
-                        signalType = signalType,
-                        cleanHeadline = cleanHeadline,
-                        takeaway = takeaway,
-                        tags = combinedTags,
-                        finalScore = scoreBreakdown.finalScore,
-                        scoreBreakdown = scoreBreakdown,
-                        sourceCount = sourceCount,
-                        canonicalUrl = group.representative.canonicalUrl,
-                        sourceNames = sourceNames,
-                        corroboratingUrls = corroboratingUrls,
-                        velocityMetrics = mergedMetrics,
-                        publishedAtEpochMs = group.members.minOf { it.publishedAtEpochMs },
-                        isSaved = existingSaved,
-                        embedding = group.embedding,
-                    )
-
-                    batchClusters += cluster
-                    for (member in group.members) {
-                        batchLinks += group.id to member.id
-                    }
-
-                    if (batchClusters.size >= PERSIST_BATCH_SIZE) {
-                        onProgress(
-                            PipelineProgress(
-                                runId = runId,
-                                stage = PipelineStage.SAVING,
-                                triggerType = request.triggerType,
-                                currentStep = index + 1,
-                                totalSteps = totalClusters,
-                                statusMessage = "Saving batch (${clustersPersisted + batchClusters.size} clusters)…",
-                                itemsFetched = candidates.size,
-                                clustersProcessed = clustersPersisted + batchClusters.size,
-                                totalClusters = totalClusters,
-                                isRunning = true,
-                                warningMessage = warningMessage,
-                            ),
-                        )
-                        flushBatch()
-                    } else {
-                        onProgress(
-                            PipelineProgress(
-                                runId = runId,
-                                stage = PipelineStage.SLM_SYNTHESIS,
-                                triggerType = request.triggerType,
-                                currentStep = index + 1,
-                                totalSteps = totalClusters,
-                                statusMessage = "Synthesized ${index + 1}/$totalClusters clusters…",
-                                itemsFetched = candidates.size,
-                                clustersProcessed = clustersPersisted + batchClusters.size,
-                                totalClusters = totalClusters,
-                                isRunning = true,
-                                warningMessage = warningMessage,
-                            ),
-                        )
-                    }
+                val category = TechCategory.fromStringOrDefault(classified.category)
+                if (request.scopedCategory != null && category != request.scopedCategory) {
+                    continue
                 }
 
-                flushBatch()
+                val signalType = SignalType.fromStringOrDefault(classified.signalType)
+                val combinedTags = (classified.tags + group.members.flatMap { it.rawTags })
+                    .map { it.trim().lowercase(Locale.ROOT) }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .take(6)
+
+                val cleanHeadline = classified.cleanHeadline
+                    .trim()
+                    .ifBlank { group.representative.title }
+                val takeaway = classified.takeaway
+                    .trim()
+                    .ifBlank { group.representative.snippet400 }
+
+                val scoreBreakdown = HybridSignalScorer.score(
+                    sourceCount = sourceCount,
+                    sourceTrustWeights = trustWeights,
+                    metrics = mergedMetrics,
+                    slmImpactScore = classified.slmImpactScore,
+                    title = cleanHeadline,
+                    snippet = takeaway,
+                    tags = combinedTags,
+                    watchlist = watchlist,
+                )
+
+                val existingSaved = repository.getClusterById(group.id)?.isSaved == true
+
+                val cluster = StoryCluster(
+                    id = group.id,
+                    digestDate = digestDate,
+                    primaryCategory = category,
+                    signalType = signalType,
+                    cleanHeadline = cleanHeadline,
+                    takeaway = takeaway,
+                    tags = combinedTags,
+                    finalScore = scoreBreakdown.finalScore,
+                    scoreBreakdown = scoreBreakdown,
+                    sourceCount = sourceCount,
+                    canonicalUrl = group.representative.canonicalUrl,
+                    sourceNames = sourceNames,
+                    corroboratingUrls = corroboratingUrls,
+                    velocityMetrics = mergedMetrics,
+                    publishedAtEpochMs = group.members.maxOf { it.publishedAtEpochMs },
+                    isSaved = existingSaved,
+                    embedding = group.embedding,
+                )
+
+                batchClusters += cluster
+                for (member in group.members) {
+                    batchLinks += group.id to member.id
+                }
+
+                if (batchClusters.size >= PERSIST_BATCH_SIZE) {
+                    flushBatch()
+                    onProgress(
+                        PipelineProgress(
+                            runId = runId,
+                            stage = PipelineStage.SAVING,
+                            triggerType = request.triggerType,
+                            currentStep = index + 1,
+                            totalSteps = totalClusters,
+                            statusMessage = "Categorized $clustersPersisted/$totalClusters stories…",
+                            itemsFetched = candidates.size,
+                            clustersProcessed = clustersPersisted,
+                            totalClusters = totalClusters,
+                            isRunning = true,
+                            warningMessage = warningMessage,
+                        ),
+                    )
+                }
             }
 
-            if (thermalPausedEarly) {
-                val pausedRecord = SyncRunRecord(
-                    id = runId,
-                    triggerType = request.triggerType,
-                    startedAtEpochMs = startedAtMs,
-                    durationMs = (System.currentTimeMillis() - startedAtMs).coerceAtLeast(0L),
-                    itemsIngested = itemsIngested,
-                    clustersCreated = clustersPersisted,
-                    modelId = currentModelId,
-                    status = SyncStatus.THERMAL_PAUSED,
-                    errorMessage = "Paused cleanly due to sustained thermal throttling.",
-                )
-                repository.upsertSyncRun(pausedRecord)
-                onProgress(
-                    PipelineProgress(
-                        runId = runId,
-                        stage = PipelineStage.THERMAL_PAUSED,
-                        triggerType = request.triggerType,
-                        currentStep = clustersPersisted,
-                        totalSteps = totalClusters,
-                        statusMessage = "Paused cleanly ($clustersPersisted clusters saved). Will retry when cool.",
-                        itemsFetched = itemsIngested,
-                        clustersProcessed = clustersPersisted,
-                        totalClusters = totalClusters,
-                        isRunning = false,
-                        warningMessage = "Thermal throttling paused synthesis safely.",
-                    ),
-                )
-                return pausedRecord
-            }
-
+            flushBatch()
             repository.pruneOlderThanDays(RETENTION_DAYS)
 
             val completedRecord = SyncRunRecord(
@@ -517,7 +395,7 @@ class SignalPipelineEngine(
                     triggerType = request.triggerType,
                     currentStep = totalClusters,
                     totalSteps = totalClusters,
-                    statusMessage = "Synthesized $clustersPersisted clusters from $itemsIngested items.",
+                    statusMessage = "Updated $clustersPersisted stories from $itemsIngested items.",
                     itemsFetched = itemsIngested,
                     clustersProcessed = clustersPersisted,
                     totalClusters = totalClusters,
@@ -736,9 +614,9 @@ class SignalPipelineEngine(
 
     private companion object {
         const val MILLIS_24H = 86_400_000L
-        const val MAX_CANDIDATES = 150
-        const val MAX_FETCH_CONCURRENCY = 6
-        const val PERSIST_BATCH_SIZE = 5
+        const val MAX_CANDIDATES = 220
+        const val MAX_FETCH_CONCURRENCY = 8
+        const val PERSIST_BATCH_SIZE = 20
         const val DEFAULT_SIMILARITY_THRESHOLD = 0.82
         const val THERMAL_COOLDOWN_WAIT_MS = 15_000L
         const val RETENTION_DAYS = 30

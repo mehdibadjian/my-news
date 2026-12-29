@@ -75,15 +75,6 @@ class AppContainer(context: Context) {
     )
 
     suspend fun resolveActiveSlmConfig(): Triple<String, String?, HardwareDelegate> {
-        val modelId = preferencesStore.activePrimaryModelIdFlow.first()
-        val modelPath = modelStorageManager.resolveLocalModelPath(modelId)
-        val delegate = preferencesStore.modelDelegateFlow(modelId).first()
-        val displayName = if (modelPath != null) {
-            val baseName = DefaultModelCatalog.findById(modelId)?.displayName ?: modelId
-            "$baseName (${delegate.displayName})"
-        } else {
-            "Offline Extractive Fallback"
-        }
-        return Triple(displayName, modelPath, delegate)
+        return Triple("Instant Local Search", null, HardwareDelegate.CPU)
     }
 }

@@ -6,7 +6,7 @@ import kotlinx.serialization.json.Json
 
 @Serializable
 data class FeedManifest(
-    val manifestVersion: String = "1.0",
+    val manifestVersion: String = "1.1",
     val sources: List<SourceConfig>,
 )
 
@@ -17,31 +17,40 @@ object StarterFeedManifest {
     }
 
     val sources: List<SourceConfig> = listOf(
-        // Tier 1: OSS Discovery & Model Releases
+        // Tier 1: OSS Discovery, Repos & Model Releases
         SourceConfig(
             id = "oss_projects_dev",
-            name = "OSS Projects Dev",
+            name = "OpenSourceProjects.dev",
             tier = 1,
-            url = "https://ossprojects.dev/feed.xml",
-            connectorType = ConnectorType.RSS,
-            trustWeight = 1.20,
-            enabled = true,
-        ),
-        SourceConfig(
-            id = "gh_trending_daily",
-            name = "GitHub Trending (Daily)",
-            tier = 1,
-            url = "https://github.com/trending?since=daily",
+            url = "https://www.opensourceprojects.dev/",
             connectorType = ConnectorType.HTML_ADAPTER,
             trustWeight = 1.25,
             enabled = true,
         ),
         SourceConfig(
-            id = "hf_trending_models",
-            name = "Hugging Face Trending Models",
+            id = "gh_trending_daily",
+            name = "GitHub Trending",
             tier = 1,
-            url = "https://huggingface.co/api/models?sort=trendingScore&direction=-1&limit=30",
+            url = "https://github.com/trending?since=daily",
+            connectorType = ConnectorType.HTML_ADAPTER,
+            trustWeight = 1.30,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "hf_trending_models",
+            name = "HF Trending Models",
+            tier = 1,
+            url = "https://huggingface.co/api/models?sort=trendingScore&direction=-1&limit=25",
             connectorType = ConnectorType.JSON_API,
+            trustWeight = 1.20,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "github_blog_rss",
+            name = "GitHub Blog",
+            tier = 1,
+            url = "https://github.blog/feed/",
+            connectorType = ConnectorType.RSS,
             trustWeight = 1.20,
             enabled = true,
         ),
@@ -53,12 +62,12 @@ object StarterFeedManifest {
             tier = 2,
             url = "https://lobste.rs/rss",
             connectorType = ConnectorType.RSS,
-            trustWeight = 1.15,
+            trustWeight = 1.25,
             enabled = true,
         ),
         SourceConfig(
             id = "hn_top_api",
-            name = "Hacker News Top",
+            name = "Hacker News",
             tier = 2,
             url = "https://hacker-news.firebaseio.com/v0/topstories.json",
             connectorType = ConnectorType.FIREBASE_HN,
@@ -71,8 +80,8 @@ object StarterFeedManifest {
             tier = 2,
             url = "https://hacker-news.firebaseio.com/v0/showstories.json",
             connectorType = ConnectorType.FIREBASE_HN,
-            trustWeight = 1.10,
-            enabled = false,
+            trustWeight = 1.15,
+            enabled = true,
         ),
         SourceConfig(
             id = "reddit_localllama",
@@ -93,14 +102,14 @@ object StarterFeedManifest {
             enabled = false,
         ),
 
-        // Tier 3: Systems, Deep-Dives & Official Engineering Blogs
+        // Tier 3: Systems, Cloud, Web, Mobile & Engineering Blogs
         SourceConfig(
             id = "lwn_rss",
             name = "LWN.net",
             tier = 3,
             url = "https://lwn.net/headlines/rss",
             connectorType = ConnectorType.RSS,
-            trustWeight = 1.30,
+            trustWeight = 1.35,
             enabled = true,
         ),
         SourceConfig(
@@ -109,7 +118,7 @@ object StarterFeedManifest {
             tier = 3,
             url = "https://changelog.com/feed",
             connectorType = ConnectorType.RSS,
-            trustWeight = 1.10,
+            trustWeight = 1.15,
             enabled = true,
         ),
         SourceConfig(
@@ -118,36 +127,63 @@ object StarterFeedManifest {
             tier = 3,
             url = "https://www.phoronix.com/rss.php",
             connectorType = ConnectorType.RSS,
-            trustWeight = 1.05,
-            enabled = false,
+            trustWeight = 1.10,
+            enabled = true,
         ),
         SourceConfig(
             id = "cloudflare_blog_rss",
-            name = "Cloudflare Engineering Blog",
+            name = "Cloudflare Blog",
             tier = 3,
             url = "https://blog.cloudflare.com/rss/",
             connectorType = ConnectorType.RSS,
+            trustWeight = 1.25,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "k8s_blog_rss",
+            name = "Kubernetes Blog",
+            tier = 3,
+            url = "https://kubernetes.io/feed.xml",
+            connectorType = ConnectorType.ATOM,
             trustWeight = 1.20,
-            enabled = false,
+            enabled = true,
         ),
         SourceConfig(
             id = "simon_willison_rss",
-            name = "Simon Willison's Weblog",
+            name = "Simon Willison",
             tier = 3,
             url = "https://simonwillison.net/atom/everything/",
             connectorType = ConnectorType.ATOM,
+            trustWeight = 1.20,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "web_dev_rss",
+            name = "web.dev",
+            tier = 3,
+            url = "https://web.dev/static/blog/feed.xml",
+            connectorType = ConnectorType.ATOM,
             trustWeight = 1.15,
-            enabled = false,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "android_devs_rss",
+            name = "Android Developers",
+            tier = 3,
+            url = "https://android-developers.googleblog.com/feeds/posts/default",
+            connectorType = ConnectorType.ATOM,
+            trustWeight = 1.15,
+            enabled = true,
         ),
 
         // Tier 4: Research Papers & Benchmarks
         SourceConfig(
             id = "hf_daily_papers",
-            name = "Hugging Face Daily Papers",
+            name = "HF Daily Papers",
             tier = 4,
             url = "https://huggingface.co/api/daily_papers",
             connectorType = ConnectorType.JSON_API,
-            trustWeight = 1.15,
+            trustWeight = 1.20,
             enabled = true,
         ),
         SourceConfig(
@@ -172,21 +208,21 @@ object StarterFeedManifest {
         // Tier 5: Security Advisories, CVEs & Supply Chain
         SourceConfig(
             id = "cisa_kev",
-            name = "CISA Known Exploited Vulnerabilities",
+            name = "CISA KEV",
             tier = 5,
             url = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
             connectorType = ConnectorType.JSON_API,
-            trustWeight = 1.40,
+            trustWeight = 1.45,
             enabled = true,
         ),
         SourceConfig(
-            id = "osv_dev_advisories",
-            name = "OSV.dev Vulnerability Feed",
+            id = "the_hacker_news_rss",
+            name = "The Hacker News",
             tier = 5,
-            url = "https://api.osv.dev/v1/query",
-            connectorType = ConnectorType.JSON_API,
-            trustWeight = 1.25,
-            enabled = false,
+            url = "https://thehackernews.com/feeds/posts/default",
+            connectorType = ConnectorType.RSS,
+            trustWeight = 1.20,
+            enabled = true,
         ),
         SourceConfig(
             id = "project_zero_rss",
@@ -195,12 +231,21 @@ object StarterFeedManifest {
             url = "https://googleprojectzero.blogspot.com/feeds/posts/default",
             connectorType = ConnectorType.ATOM,
             trustWeight = 1.35,
+            enabled = true,
+        ),
+        SourceConfig(
+            id = "osv_dev_advisories",
+            name = "OSV.dev",
+            tier = 5,
+            url = "https://api.osv.dev/v1/query",
+            connectorType = ConnectorType.JSON_API,
+            trustWeight = 1.25,
             enabled = false,
         ),
     )
 
     val manifest: FeedManifest = FeedManifest(
-        manifestVersion = "1.0",
+        manifestVersion = "1.1",
         sources = sources,
     )
 

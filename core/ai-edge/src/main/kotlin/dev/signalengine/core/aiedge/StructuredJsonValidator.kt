@@ -144,52 +144,83 @@ object DeterministicFallbackClassifier {
         TechCategory.SECURITY_CVE to listOf(
             "cve-", "cve", "cvss", "cisa", "kev", "vulnerability", "exploit", "zero-day", "0-day",
             "rce", "xss", "ssrf", "sqli", "privilege escalation", "supply chain", "advisory",
-            "backdoor", "malware", "auth bypass", "sandbox escape", "memory corruption", "security",
+            "backdoor", "malware", "ransomware", "phishing", "auth bypass", "sandbox escape",
+            "memory corruption", "security", "cryptography", "encryption", "tls", "passkey", "privacy",
+            "breach", "infosec", "botnet", "trojan", "spyware",
         ),
         TechCategory.AI_EDGE to listOf(
-            "llm", "gpt", "gemma", "qwen", "llama", "claude", "mistral", "deepseek", "transformer",
-            "diffusion", "inference", "quantization", "int4", "gguf", "litert", "onnx", "vllm",
-            "ollama", "huggingface", "hugging face", "embedding", "rag", "fine-tuning", "finetuning",
-            "multimodal", "token", "weights", "neural", "benchmarking llm", "edge ai", "slm",
+            "llm", "gpt", "gemma", "qwen", "llama", "claude", "mistral", "deepseek", "gemini",
+            "openai", "anthropic", "transformer", "diffusion", "inference", "quantization", "int4",
+            "gguf", "litert", "onnx", "vllm", "ollama", "huggingface", "hugging face", "embedding",
+            "rag", "fine-tuning", "finetuning", "multimodal", "token", "weights", "neural",
+            "machine learning", "deep learning", "edge ai", "slm", "foundation model", "reasoning model",
         ),
         TechCategory.DEVTOOLS_AGENTS to listOf(
             "agent", "agentic", "mcp", "model context protocol", "copilot", "cursor", "windsurf",
-            "ide", "cli", "linter", "formatter", "debugger", "sdk", "devtools", "developer tool",
-            "github action", "ci/cd", "workflow", "lsp", "tree-sitter", "terminal", "code review",
+            "claude code", "codex", "ide", "cli", "linter", "formatter", "debugger", "sdk",
+            "devtools", "developer tool", "github action", "ci/cd", "workflow", "lsp", "tree-sitter",
+            "terminal", "code review", "vim", "neovim", "vscode", "git ", "build tool", "monorepo",
         ),
-        TechCategory.HARDWARE_SILICON to listOf(
-            "silicon", "chip", "soc", "risc-v", "riscv", "arm64", "snapdragon", "apple silicon",
-            "blackwell", "nvidia", "cuda", "tpu", "npu", "fpga", "hardware", "wafer", "tsmc",
-            "pcie", "memory bandwidth", "hbm", "microarchitecture", "cpu", "gpu",
+        TechCategory.WEB_FRONTEND to listOf(
+            "javascript", "typescript", "react", "next.js", "nextjs", "vue", "svelte", "angular",
+            "solidjs", "astro", "vite", "webpack", "tailwind", "css", "html", "dom", "browser",
+            "chrome", "chromium", "firefox", "webkit", "safari", "webgpu", "webgl", "pwa",
+            "frontend", "front-end", "web.dev", "ecmascript", "bun", "deno", "node.js", "nodejs",
         ),
-        TechCategory.DATA_DISTRIBUTED to listOf(
-            "postgres", "postgresql", "sqlite", "duckdb", "clickhouse", "redis", "kafka", "spark",
-            "iceberg", "parquet", "raft", "paxos", "consensus", "distributed", "database", "sql",
-            "storage engine", "lsm", "b-tree", "vector db", "sharding", "replication", "olap",
+        TechCategory.MOBILE_CLIENT to listOf(
+            "android", "ios", "swiftui", "jetpack compose", "flutter", "react native", "xcode",
+            "gradle", "apk", "play store", "app store", "kotlin multiplatform", "kmp", "pixel",
+            "iphone", "ipad", "mobile app", "wear os", "watchos", "dalvik", "art runtime",
         ),
-        TechCategory.LANG_FRAMEWORKS to listOf(
-            "rust", "zig", "golang", "kotlin", "swift", "typescript", "python", "java", "c++",
-            "cpp", "compiler", "llvm", "wasm", "webassembly", "cargo", "gradle", "next.js",
-            "react", "compose", "framework", "runtime", "garbage collector", "type system", "borrow checker",
+        TechCategory.CLOUD_INFRA to listOf(
+            "kubernetes", "k8s", "docker", "container", "helm", "istio", "envoy", "cloudflare",
+            "aws", "gcp", "azure", "terraform", "opentofu", "pulumi", "dns", "bgp", "cdn",
+            "quic", "http/3", "load balancer", "serverless", "workers", "devops", "sre",
+            "observability", "opentelemetry", "prometheus", "grafana", "cloud", "networking", "vpn", "wireguard",
         ),
         TechCategory.SYSTEMS_CLOUD to listOf(
-            "linux", "kernel", "ebpf", "kubernetes", "k8s", "docker", "container", "systemd",
-            "cloud", "aws", "gcp", "azure", "terraform", "networking", "tcp", "quic", "http/3",
-            "io_uring", "virtualization", "qemu", "microvm", "devops", "sre", "observability",
+            "linux", "kernel", "ebpf", "systemd", "io_uring", "filesystem", "btrfs", "ext4", "zfs",
+            "posix", "syscall", "scheduler", "virtualization", "qemu", "kvm", "microvm", "firecracker",
+            "operating system", "freebsd", "openbsd", "wayland", "mesa", "driver", "firmware", "boot",
+        ),
+        TechCategory.DATA_DISTRIBUTED to listOf(
+            "postgres", "postgresql", "sqlite", "duckdb", "clickhouse", "redis", "valkey", "kafka",
+            "spark", "flink", "iceberg", "parquet", "raft", "paxos", "consensus", "distributed",
+            "database", "sql", "storage engine", "lsm", "b-tree", "vector db", "sharding",
+            "replication", "olap", "oltp", "data warehouse", "lakehouse", "nosql", "mongodb",
+        ),
+        TechCategory.LANG_FRAMEWORKS to listOf(
+            "rust", "zig", "golang", "kotlin", "swift", "python", "java", "c++", "cpp", "c23",
+            "compiler", "llvm", "gcc", "clang", "wasm", "webassembly", "cargo", "rustc", "cpython",
+            "pypy", "jvm", "framework", "runtime", "garbage collector", "type system", "borrow checker",
+            "ocaml", "haskell", "elixir", "erlang", "gleam", "ruby", "php",
+        ),
+        TechCategory.HARDWARE_SILICON to listOf(
+            "silicon", "chip", "soc", "risc-v", "riscv", "arm64", "snapdragon", "dimensity",
+            "apple silicon", "m4", "m5", "blackwell", "nvidia", "amd", "radeon", "ryzen", "intel",
+            "cuda", "rocm", "tpu", "npu", "fpga", "hardware", "wafer", "tsmc", "pcie", "nvme",
+            "memory bandwidth", "hbm", "microarchitecture", "cpu", "gpu", "robotics", "raspberry pi",
+        ),
+        TechCategory.RESEARCH_SCIENCE to listOf(
+            "arxiv", "paper", "preprint", "pre-print", "researchers", "abstract", "technical report",
+            "benchmark", "swe-bench", "mmlu", "evals", "ablation", "theorem", "proof", "algorithm",
+            "whitepaper", "study", "empirical", "dataset", "scaling laws",
         ),
         TechCategory.OSS_RELEASES to listOf(
             "open-source", "open source", "github", "release", "released", "repository", "repo",
-            "license", "mit license", "apache-2.0", "changelog", "milestone", "v1.", "v2.", "v3.",
+            "license", "mit license", "apache-2.0", "changelog", "milestone", "self-hosted",
+            "v1.", "v2.", "v3.", "foss", "maintainer",
         ),
     )
 
     private val KNOWN_TAGS: List<String> = listOf(
-        "rust", "go", "kotlin", "python", "zig", "typescript", "swift", "java", "c++",
-        "linux", "kernel", "ebpf", "k8s", "kubernetes", "docker", "wasm", "llvm",
+        "rust", "go", "kotlin", "python", "zig", "typescript", "javascript", "swift", "java", "c++",
+        "react", "nextjs", "webgpu", "wasm", "android", "ios", "flutter", "compose",
+        "linux", "kernel", "ebpf", "k8s", "kubernetes", "docker", "cloudflare", "aws", "llvm",
         "llm", "gemma", "qwen", "llama", "litert", "onnx", "rag", "quantization", "int4",
-        "mcp", "agent", "cli", "sdk", "cve", "security", "cisa", "supply-chain",
+        "mcp", "agent", "cli", "sdk", "cve", "security", "cisa", "privacy", "supply-chain",
         "postgres", "sqlite", "duckdb", "clickhouse", "redis", "kafka", "iceberg", "raft",
-        "cuda", "npu", "gpu", "riscv", "arm64", "silicon", "android", "compose", "github",
+        "cuda", "npu", "gpu", "riscv", "arm64", "silicon", "arxiv", "benchmark", "github",
     )
 
     private val CLICKBAIT_PREFIXES = listOf(
@@ -214,7 +245,7 @@ object DeterministicFallbackClassifier {
             if (metrics.cveIds.isNotEmpty()) append(metrics.cveIds.joinToString(" "))
         }.lowercase(Locale.ROOT)
 
-        val category = inferCategory(combined, metrics)
+        val category = inferCategory(combined, sources, metrics)
         val signalType = inferSignalType(combined, category, metrics)
         val impactScore = computeImpactScore(signalType, metrics, sources.size)
         val tags = extractTags(combined, category, metrics)
@@ -232,7 +263,11 @@ object DeterministicFallbackClassifier {
         )
     }
 
-    private fun inferCategory(text: String, metrics: VelocityMetrics): TechCategory {
+    private fun inferCategory(
+        text: String,
+        sources: List<String>,
+        metrics: VelocityMetrics,
+    ): TechCategory {
         if (metrics.isCisaKev || metrics.cvssScore != null || metrics.cveIds.isNotEmpty()) {
             return TechCategory.SECURITY_CVE
         }
@@ -242,20 +277,53 @@ object DeterministicFallbackClassifier {
             var score = 0
             for (kw in keywords) {
                 if (containsKeyword(text, kw)) {
-                    score += if (kw.length >= 6) 2 else 1
+                    score += if (kw.length >= 6) 3 else 2
                 }
             }
             scores[category] = score
         }
 
+        // Source-aware domain priors so specialized feeds always land in their detailed category
+        val sourceLower = sources.joinToString(" ").lowercase(Locale.ROOT)
+        if (sourceLower.contains("cisa") || sourceLower.contains("project zero") || sourceLower.contains("the hacker news") || sourceLower.contains("osv")) {
+            scores[TechCategory.SECURITY_CVE] = (scores[TechCategory.SECURITY_CVE] ?: 0) + 5
+        }
+        if (sourceLower.contains("daily papers") || sourceLower.contains("arxiv")) {
+            scores[TechCategory.RESEARCH_SCIENCE] = (scores[TechCategory.RESEARCH_SCIENCE] ?: 0) + 4
+        }
+        if (sourceLower.contains("hf trending") || sourceLower.contains("localllama")) {
+            scores[TechCategory.AI_EDGE] = (scores[TechCategory.AI_EDGE] ?: 0) + 4
+        }
+        if (sourceLower.contains("android developers")) {
+            scores[TechCategory.MOBILE_CLIENT] = (scores[TechCategory.MOBILE_CLIENT] ?: 0) + 5
+        }
+        if (sourceLower.contains("web.dev")) {
+            scores[TechCategory.WEB_FRONTEND] = (scores[TechCategory.WEB_FRONTEND] ?: 0) + 5
+        }
+        if (sourceLower.contains("kubernetes") || sourceLower.contains("cloudflare")) {
+            scores[TechCategory.CLOUD_INFRA] = (scores[TechCategory.CLOUD_INFRA] ?: 0) + 4
+        }
+        if (sourceLower.contains("lwn.net")) {
+            scores[TechCategory.SYSTEMS_CLOUD] = (scores[TechCategory.SYSTEMS_CLOUD] ?: 0) + 3
+        }
+        if (sourceLower.contains("phoronix")) {
+            scores[TechCategory.HARDWARE_SILICON] = (scores[TechCategory.HARDWARE_SILICON] ?: 0) + 2
+            scores[TechCategory.SYSTEMS_CLOUD] = (scores[TechCategory.SYSTEMS_CLOUD] ?: 0) + 2
+        }
+
         // Language metadata boost
         when (metrics.primaryLanguage?.lowercase(Locale.ROOT)) {
-            "rust", "zig", "kotlin", "swift", "typescript", "go", "c++", "python" -> {
+            "rust", "zig", "go", "c++", "c", "python" -> {
                 scores[TechCategory.LANG_FRAMEWORKS] = (scores[TechCategory.LANG_FRAMEWORKS] ?: 0) + 2
+            }
+            "typescript", "javascript", "css", "html", "vue", "svelte" -> {
+                scores[TechCategory.WEB_FRONTEND] = (scores[TechCategory.WEB_FRONTEND] ?: 0) + 3
+            }
+            "kotlin", "swift", "dart" -> {
+                scores[TechCategory.MOBILE_CLIENT] = (scores[TechCategory.MOBILE_CLIENT] ?: 0) + 2
             }
         }
 
-        // GitHub release with no strong domain override leans OSS_RELEASES
         if (metrics.latestReleaseTag != null) {
             scores[TechCategory.OSS_RELEASES] = (scores[TechCategory.OSS_RELEASES] ?: 0) + 2
         }
@@ -283,7 +351,8 @@ object DeterministicFallbackClassifier {
             return SignalType.CRITICAL_CVE
         }
 
-        if (listOf("arxiv", "paper", "preprint", "pre-print", "researchers", "abstract", "technical report")
+        if (category == TechCategory.RESEARCH_SCIENCE ||
+            listOf("arxiv", "paper", "preprint", "pre-print", "researchers", "abstract", "technical report")
                 .any { containsKeyword(text, it) }
         ) {
             return SignalType.RESEARCH
@@ -362,13 +431,17 @@ object DeterministicFallbackClassifier {
         if (found.size < 2) {
             val fallbackTags = when (category) {
                 TechCategory.OSS_RELEASES -> listOf("open-source", "release")
-                TechCategory.AI_EDGE -> listOf("ai", "inference")
-                TechCategory.LANG_FRAMEWORKS -> listOf("compiler", "framework")
-                TechCategory.SYSTEMS_CLOUD -> listOf("systems", "cloud")
+                TechCategory.AI_EDGE -> listOf("ai", "ml")
+                TechCategory.LANG_FRAMEWORKS -> listOf("compiler", "language")
+                TechCategory.WEB_FRONTEND -> listOf("web", "frontend")
+                TechCategory.MOBILE_CLIENT -> listOf("mobile", "sdk")
+                TechCategory.SYSTEMS_CLOUD -> listOf("linux", "systems")
+                TechCategory.CLOUD_INFRA -> listOf("cloud", "kubernetes")
                 TechCategory.SECURITY_CVE -> listOf("security", "advisory")
                 TechCategory.DATA_DISTRIBUTED -> listOf("database", "distributed")
-                TechCategory.DEVTOOLS_AGENTS -> listOf("devtools", "workflow")
+                TechCategory.DEVTOOLS_AGENTS -> listOf("devtools", "agents")
                 TechCategory.HARDWARE_SILICON -> listOf("hardware", "silicon")
+                TechCategory.RESEARCH_SCIENCE -> listOf("research", "paper")
             }
             for (ft in fallbackTags) {
                 if (found.size >= 2) break
@@ -397,7 +470,7 @@ object DeterministicFallbackClassifier {
             .replace(Regex("\\s+"), " ")
             .trim()
             .ifBlank { rawTitle.trim().ifBlank { "Untitled Technical Signal" } }
-        return StructuredJsonValidator.capWords(cleaned, maxWords = 14)
+        return StructuredJsonValidator.capWords(cleaned, maxWords = 24)
     }
 
     private fun buildTakeaway(
@@ -411,34 +484,32 @@ object DeterministicFallbackClassifier {
         val cleanSnippet = snippet
             .replace(Regex("\\s+"), " ")
             .trim()
-
-        val firstSentence = cleanSnippet
-            .split(Regex("(?<=[.!?])\\s+"))
-            .firstOrNull { it.length >= 20 }
-            ?.trim()
+            .takeIf { it.isNotBlank() && !it.equals(title.trim(), ignoreCase = true) }
 
         val detailClause = buildList {
             metrics.latestReleaseTag?.takeIf { it.isNotBlank() }?.let { add("Release $it") }
             metrics.cvssScore?.let { add("CVSS $it") }
             if (metrics.isCisaKev) add("CISA KEV")
-            if (metrics.githubStars > 0) add("${metrics.githubStars} GitHub stars")
+            if (metrics.githubStars > 0) add("${metrics.githubStars} stars")
+            if (metrics.githubStarDelta24h > 0) add("+${metrics.githubStarDelta24h} today")
             if (metrics.hnScore > 0) add("${metrics.hnScore} HN pts")
-        }.joinToString(", ")
+            if (metrics.hfLikes > 0) add("${metrics.hfLikes} HF likes")
+        }.joinToString(" · ")
 
         val base = when {
-            !firstSentence.isNullOrBlank() && detailClause.isNotBlank() ->
-                "$firstSentence ($detailClause)."
-            !firstSentence.isNullOrBlank() ->
-                firstSentence
+            !cleanSnippet.isNullOrBlank() && detailClause.isNotBlank() ->
+                "$cleanSnippet ($detailClause)"
+            !cleanSnippet.isNullOrBlank() ->
+                cleanSnippet
             detailClause.isNotBlank() ->
-                "${signalType.displayName} in ${category.shortLabel}: ${cleanHeadline(title)} ($detailClause)."
+                "$detailClause — ${category.displayName}"
             sources.isNotEmpty() ->
-                "${signalType.displayName} reported by ${sources.take(2).joinToString(" & ")}: ${cleanHeadline(title)}."
+                "${category.displayName} via ${sources.take(2).joinToString(" & ")}"
             else ->
-                "${signalType.displayName} in ${category.shortLabel}: ${cleanHeadline(title)}."
+                "${signalType.displayName} in ${category.displayName}"
         }
 
-        return StructuredJsonValidator.capWords(base, maxWords = 28)
+        return StructuredJsonValidator.capWords(base, maxWords = 48)
     }
 
     private fun containsKeyword(text: String, keyword: String): Boolean {

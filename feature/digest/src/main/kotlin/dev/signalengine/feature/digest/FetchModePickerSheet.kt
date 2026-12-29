@@ -62,29 +62,29 @@ fun FetchModePickerSheet(
                 .padding(bottom = 28.dp),
         ) {
             Text(
-                text = "Run On-Demand Signal Sync",
+                text = "Refresh Tech & OSS News",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Choose how Signal Engine fetches and synthesizes updates right now.",
+                text = "Choose how Signal Engine refreshes feeds and categorizes stories right now.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 1. Incremental Delta Sync (Default fast ~10-25s ETag delta)
+            // 1. Full 24h Refresh (Instant, zero-LLM)
             FetchModeOptionCard(
-                icon = Icons.Rounded.Bolt,
-                title = "Incremental Delta Sync",
-                badgeText = "FAST • ~10–25s",
-                description = "Uses HTTP ETag / Last-Modified headers to fetch only new items since your last sync.",
+                icon = Icons.Rounded.Refresh,
+                title = "Full 24h Refresh",
+                badgeText = "INSTANT • ~3–6s",
+                description = "Refreshes all enabled feeds across 12 detailed categories with conditional HTTP caching.",
                 highlighted = true,
                 onClick = {
                     onSelectFetchRequest(
                         FetchRequest(
-                            triggerType = SyncTriggerType.ONDEMAND_DELTA,
+                            triggerType = SyncTriggerType.ONDEMAND_FULL,
                             overrideConstraints = true,
                         ),
                     )
@@ -94,17 +94,17 @@ fun FetchModePickerSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 2. Full 24h Refresh
+            // 2. Incremental Delta Sync
             FetchModeOptionCard(
-                icon = Icons.Rounded.Refresh,
-                title = "Full 24h Refresh",
-                badgeText = "ALL SOURCES",
-                description = "Re-evaluates all enabled feeds across the last 24 hours and rebuilds story clusters.",
+                icon = Icons.Rounded.Bolt,
+                title = "Quick Delta Check",
+                badgeText = "ETAG DELTA",
+                description = "Checks HTTP ETag / Last-Modified headers and merges only newly published items.",
                 highlighted = false,
                 onClick = {
                     onSelectFetchRequest(
                         FetchRequest(
-                            triggerType = SyncTriggerType.ONDEMAND_FULL,
+                            triggerType = SyncTriggerType.ONDEMAND_DELTA,
                             overrideConstraints = true,
                         ),
                     )

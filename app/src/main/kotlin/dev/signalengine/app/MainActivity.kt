@@ -13,10 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.QuestionAnswer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -42,12 +41,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.signalengine.app.ui.ExportDigestSheet
-import dev.signalengine.app.ui.ModelManagerScreen
 import dev.signalengine.app.ui.SourcesAndSettingsScreen
 import dev.signalengine.app.ui.theme.SignalEngineTheme
-import dev.signalengine.core.database.AppPreferencesStore
-import dev.signalengine.core.model.DefaultModelCatalog
 import dev.signalengine.core.model.FetchRequest
+import dev.signalengine.core.model.SignalType
 import dev.signalengine.core.model.StoryCluster
 import dev.signalengine.core.model.SyncTriggerType
 import dev.signalengine.core.model.TechCategory
@@ -57,6 +54,7 @@ import dev.signalengine.feature.digest.ArchiveSearchScreen
 import dev.signalengine.feature.digest.DigestFeedUiState
 import dev.signalengine.feature.digest.DigestHomeScreen
 import dev.signalengine.feature.digest.FeedGroupingMode
+import dev.signalengine.feature.digest.FeedSortMode
 import dev.signalengine.feature.digest.ScoreBreakdownSheet
 import dev.signalengine.feature.ragchat.RagChatScreen
 import dev.signalengine.feature.sharing.DigestExportEngine
@@ -68,10 +66,9 @@ private enum class AppTab(
     val label: String,
     val icon: ImageVector,
 ) {
-    DIGEST("digest", "Digest", Icons.Rounded.Bolt),
+    DIGEST("digest", "Feed", Icons.Rounded.Bolt),
     ARCHIVE("archive", "Archive", Icons.Rounded.History),
-    ASK_AI("rag_chat", "Ask AI", Icons.Rounded.AutoAwesome),
-    MODELS("models", "Models", Icons.Rounded.Memory),
+    ASK_AI("rag_chat", "Ask", Icons.Rounded.QuestionAnswer),
     SOURCES("sources", "Sources", Icons.Rounded.Tune),
 }
 
@@ -158,7 +155,7 @@ private fun SignalEngineRoot(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: AppTab.DIGEST.route
 
-    val clusters by container.repository.observeLatestClusters(150)
+    val clusters by container.repository.observeLatestClusters(220)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val sources by container.repository.observeSources()
         .collectAsStateWithLifecycle(initialValue = emptyList())
@@ -168,13 +165,12 @@ private fun SignalEngineRoot(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val pipelineProgress by container.syncCoordinator.progress
         .collectAsStateWithLifecycle()
-    val healthSnapshot by container.thermalGovernor.state
-        .collectAsStateWithLifecycle()
-    val activePrimaryModelId by container.preferencesStore.activePrimaryModelIdFlow
-        .collectAsStateWithLifecycle(initialValue = AppPreferencesStore.DEFAULT_PRIMARY_MODEL_ID)
 
     var groupingMode by remember { mutableStateOf(FeedGroupingMode.TOP_OVERALL) }
     var selectedCategory by remember { mutableStateOf<TechCategory?>(null) }
+    var selectedSignalType by remember { mutableStateOf<SignalType?>(null) }
+    var selectedSourceName by remember { mutableStateOf<String?>(null) }
+    var sortMode by remember { mutableStateOf(FeedSortMode.TOP_SIGNAL) }
     var showExportSheet by remember { mutableStateOf(false) }
     var citedClusterSheet by remember { mutableStateOf<StoryCluster?>(null) }
 
@@ -185,30 +181,9 @@ private fun SignalEngineRoot(
             .toSet()
     }
 
-    val activeModelDownloaded = remember(activePrimaryModelId, clusters.size, pipelineProgress.isRunning) {
-        container.modelStorageManager.resolveLocalModelPath(activePrimaryModelId) != null
-    }
-    val activeModelLabel = remember(activePrimaryModelId, activeModelDownloaded) {
-        if (activeModelDownloaded) {
-            DefaultModelCatalog.findById(activePrimaryModelId)?.displayName ?: activePrimaryModelId
-        } else {
-            "Deterministic Engine"
-        }
-    }
-
     val lastSyncTimestampMs = remember(syncRuns) {
         syncRuns.firstOrNull { it.durationMs > 0L || it.clustersCreated > 0 }
             ?.let { it.startedAtEpochMs + it.durationMs.coerceAtLeast(0L) }
-    }
-
-    val thermalWarning = remember(healthSnapshot) {
-        when {
-            healthSnapshot.isThermalThrottled ->
-                "Thermal status: ${healthSnapshot.thermalLabel}. On-device synthesis will pace safely."
-            healthSnapshot.lowBatteryWarning ->
-                "Battery at ${healthSnapshot.batteryPercent}% (unplugged)."
-            else -> null
-        }
     }
 
     val triggerFetch: (FetchRequest) -> Unit = { request ->
@@ -251,7 +226,7 @@ private fun SignalEngineRoot(
                 navigateToTab(AppTab.DIGEST)
                 triggerFetch(
                     FetchRequest(
-                        triggerType = SyncTriggerType.ONDEMAND_DELTA,
+                        triggerType = SyncTriggerType.ONDEMAND_FULL,
                         overrideConstraints = true,
                     ),
                 )
@@ -306,15 +281,21 @@ private fun SignalEngineRoot(
                             clusters = clusters,
                             groupingMode = groupingMode,
                             selectedCategory = selectedCategory,
+                            selectedSignalType = selectedSignalType,
+                            selectedSourceName = selectedSourceName,
+                            sortMode = sortMode,
                             progress = pipelineProgress,
                             lastSyncTimestampMs = lastSyncTimestampMs,
-                            activeModelLabel = activeModelLabel,
-                            thermalWarning = thermalWarning,
+                            activeModelLabel = "Instant Feed",
+                            thermalWarning = null,
                         ),
                         sources = sources,
                         repoInspector = container.repoInspector,
                         onGroupingModeChange = { groupingMode = it },
                         onCategorySelect = { selectedCategory = it },
+                        onSignalTypeSelect = { selectedSignalType = it },
+                        onSourceNameSelect = { selectedSourceName = it },
+                        onSortModeChange = { sortMode = it },
                         onTriggerFetch = triggerFetch,
                         onCancelFetch = { container.syncCoordinator.cancelActiveSync() },
                         onToggleSave = { clusterId ->
@@ -380,16 +361,6 @@ private fun SignalEngineRoot(
                     )
                 }
 
-                composable(AppTab.MODELS.route) {
-                    ModelManagerScreen(
-                        preferencesStore = container.preferencesStore,
-                        modelStorageManager = container.modelStorageManager,
-                        modelDownloader = container.modelDownloader,
-                        benchmarkRunner = container.benchmarkRunner,
-                        thermalGovernor = container.thermalGovernor,
-                    )
-                }
-
                 composable(AppTab.SOURCES.route) {
                     SourcesAndSettingsScreen(
                         repository = container.repository,
@@ -403,7 +374,7 @@ private fun SignalEngineRoot(
     if (showExportSheet) {
         ExportDigestSheet(
             clusters = clusters,
-            activeModelId = if (activeModelDownloaded) activePrimaryModelId else "deterministic",
+            activeModelId = "fast-rules",
             initialCategory = selectedCategory,
             onDismiss = { showExportSheet = false },
         )

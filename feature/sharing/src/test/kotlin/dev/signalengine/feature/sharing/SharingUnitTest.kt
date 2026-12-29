@@ -134,7 +134,7 @@ class SharingUnitTest {
         val single = DigestExportEngine.formatSingleStoryMessaging(sampleClusters.first())
 
         assertTrue(single.contains("*LiteRT-LM 0.20 cuts 1B NPU latency by 38%*"))
-        assertTrue(single.contains("AI & Edge • [Benchmark] • Score 94.2"))
+        assertTrue(single.contains("${TechCategory.AI_EDGE.shortLabel} • [Benchmark] • Score 94.2"))
         assertTrue(single.contains("New quantized KV-cache kernel reduces memory pressure on mobile SoCs."))
         assertTrue(single.contains("Repo: https://github.com/google-ai-edge/LiteRT-LM"))
         assertTrue(single.contains("#litert #edge-ai"))

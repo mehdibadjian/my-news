@@ -58,8 +58,27 @@ class SignalRepository(
     }
 
     suspend fun seedDefaultSourcesIfEmpty() {
-        if (sourceDao.getCount() == 0) {
+        val existing = sourceDao.getAll()
+        if (existing.isEmpty()) {
             sourceDao.upsertAll(StarterFeedManifest.sources.map { it.toEntity() })
+            return
+        }
+        val existingById = existing.associateBy { it.id }
+        val toUpsert = mutableListOf<SourceEntity>()
+        for (starter in StarterFeedManifest.sources) {
+            val current = existingById[starter.id]
+            if (current == null) {
+                toUpsert += starter.toEntity()
+            } else if (starter.id == "oss_projects_dev" && current.url.contains("ossprojects.dev")) {
+                toUpsert += current.copy(
+                    name = starter.name,
+                    url = starter.url,
+                    connectorType = starter.connectorType.name,
+                )
+            }
+        }
+        if (toUpsert.isNotEmpty()) {
+            sourceDao.upsertAll(toUpsert)
         }
     }
 

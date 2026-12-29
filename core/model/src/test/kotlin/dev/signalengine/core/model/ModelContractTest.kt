@@ -19,7 +19,11 @@ class ModelContractTest {
     fun `tech category parsing is case insensitive and falls back to OSS_RELEASES`() {
         assertEquals(TechCategory.AI_EDGE, TechCategory.fromStringOrDefault("ai_edge"))
         assertEquals(TechCategory.SECURITY_CVE, TechCategory.fromStringOrDefault("  SECURITY_CVE "))
-        assertEquals(TechCategory.SYSTEMS_CLOUD, TechCategory.fromStringOrDefault("Systems & Cloud"))
+        assertEquals(TechCategory.SYSTEMS_CLOUD, TechCategory.fromStringOrDefault("Linux & Systems"))
+        assertEquals(TechCategory.CLOUD_INFRA, TechCategory.fromStringOrDefault("Cloud & K8s"))
+        assertEquals(TechCategory.WEB_FRONTEND, TechCategory.fromStringOrDefault("Web & Frontend"))
+        assertEquals(TechCategory.MOBILE_CLIENT, TechCategory.fromStringOrDefault("Mobile"))
+        assertEquals(TechCategory.RESEARCH_SCIENCE, TechCategory.fromStringOrDefault("Papers & Research"))
         assertEquals(
             TechCategory.DATA_DISTRIBUTED,
             TechCategory.fromStringOrDefault("Databases, Data & Distributed Systems"),
@@ -40,11 +44,11 @@ class ModelContractTest {
     }
 
     @Test
-    fun `starter feed manifest has 9 enabled sources across all 5 tiers`() {
+    fun `starter feed manifest has rich enabled sources across all 5 tiers`() {
         val enabled = StarterFeedManifest.enabledSources()
-        assertEquals(9, enabled.size)
+        assertTrue(enabled.size >= 15)
 
-        val expectedEnabledIds = setOf(
+        val coreExpectedIds = setOf(
             "oss_projects_dev",
             "gh_trending_daily",
             "hf_trending_models",
@@ -55,17 +59,17 @@ class ModelContractTest {
             "hf_daily_papers",
             "cisa_kev",
         )
-        assertEquals(expectedEnabledIds, enabled.map { it.id }.toSet())
+        assertTrue(enabled.map { it.id }.toSet().containsAll(coreExpectedIds))
 
         val allSources = StarterFeedManifest.sources
-        assertTrue(allSources.size > 9)
+        assertTrue(allSources.size > enabled.size)
         assertEquals(allSources.size, allSources.map { it.id }.toSet().size)
         assertEquals(setOf(1, 2, 3, 4, 5), allSources.map { it.tier }.toSet())
         assertEquals(setOf(1, 2, 3, 4, 5), enabled.map { it.tier }.toSet())
 
         val serialized = StarterFeedManifest.toJson()
         val decoded = json.decodeFromString<FeedManifest>(serialized)
-        assertEquals("1.0", decoded.manifestVersion)
+        assertEquals("1.1", decoded.manifestVersion)
         assertEquals(StarterFeedManifest.sources, decoded.sources)
     }
 
